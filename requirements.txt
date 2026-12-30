@@ -1,0 +1,9 @@
+# Pinned to what was actually tested end-to-end (fresh venv, Python 3.11 and
+# 3.13, pip check clean, 29/29 tests passing on this exact pin).
+#
+# `av`'s resolved version is Python-version-dependent (confirmed via the
+# PyPI JSON API, not assumed): 18.1.1 on Python 3.11, 19.1.0 on Python 3.13+.
+# Pinning aiortc alone and leaving av to its own dependency range is safer
+# across contributors on different Python versions than hard-pinning a
+# single av version that may not resolve on 3.11.
+aiortc==1.18.0

@@ -1,0 +1,45 @@
+# Mirrors the pattern aiortc's own CI uses (unittest discover across
+# Python versions, Linux), found during this project's prior-art review of
+# the aiortc codebase -- not invented from scratch. Runs the real test
+# suite on every push/PR, not just "python compiles."
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend-and-core:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install core + backend dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -r backend/requirements.txt
+      - name: Run core module tests
+        run: python -m unittest discover -v
+      - name: Run backend tests
+        run: cd backend && python -m unittest discover -v
+      - name: Run demo (proves the CLI path works end-to-end)
+        run: python demo.py --auto
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
