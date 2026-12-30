@@ -575,6 +575,21 @@ device label, then REJECT with a `repeated_suspicious_attempts:3` reason
 code on the third attempt, verified against the actual running API. The
 counter keys on device label, which is itself spoofable — a stated
 limitation ([§10](#10-known-limitations-and-roadmap)), not a hidden one.
+Drawn directly from [`decision.py`](decision.py)'s actual branching, not
+a simplified gloss:
+
+```mermaid
+flowchart TD
+    A[Four pillar verdicts] --> B{Any pillar<br/>suspicious?}
+    B -- No --> C[ALLOW]
+    B -- Yes --> D{Any suspicious verdict<br/>confidence ≥ 0.8?}
+    D -- Yes --> E[REJECT]
+    D -- No --> F[ESCALATE]
+    F --> G{Same device: ≥3 consecutive<br/>non-ALLOW outcomes?}
+    G -- Yes --> E
+    G -- No --> F2[Stays ESCALATE]
+    C --> H["Missing pillars still noted<br/>as reason codes (audit only) —<br/>never force ESCALATE/REJECT alone"]
+```
 
 **All three pillars built this round share one underlying principle, not
 three unrelated heuristics.** RTP packet jitter (capture integrity),

@@ -143,6 +143,49 @@ PS-10's audit requirement. The full, append-only, tamper-evident log of
 every decision this pillar has made is available via `/api/audit/log` and
 `/api/audit/verify` (see `backend/audit_log.py`).
 
+Drawn directly from [`decision.py`](decision.py)'s actual `fuse()` and
+`escalate_on_repeated_offenses()` branching, not a simplified gloss (the
+same diagram appears in [README §9](README.md#9-design-decisions-worth-knowing-before-youre-asked),
+reproduced here so this card stands on its own):
+
+```mermaid
+flowchart TD
+    A[Four pillar verdicts] --> B{Any pillar<br/>suspicious?}
+    B -- No --> C[ALLOW]
+    B -- Yes --> D{Any suspicious verdict<br/>confidence ≥ 0.8?}
+    D -- Yes --> E[REJECT]
+    D -- No --> F[ESCALATE]
+    F --> G{Same device: ≥3 consecutive<br/>non-ALLOW outcomes?}
+    G -- Yes --> E
+    G -- No --> F2[Stays ESCALATE]
+    C --> H["Missing pillars still noted<br/>as reason codes (audit only) —<br/>never force ESCALATE/REJECT alone"]
+```
+
+**Which signal feeds which pillar** — the four independent inputs that
+become the "pillar verdicts" box above:
+
+```mermaid
+flowchart LR
+    subgraph Capture
+        A1[RTP packet<br/>arrival timing] --> P1[capture_integrity]
+        A2[Device label] --> P1
+    end
+    subgraph Face
+        B1[Eye-Aspect-Ratio<br/>series] --> P2[face_liveness]
+    end
+    subgraph Voice
+        C1[Pitch-period<br/>jitter %] --> P3[voice_authenticity]
+    end
+    subgraph Challenge
+        D1[Server-issued<br/>look-direction prompt] --> P4[challenge_response]
+        D2[Head-pose<br/>yaw/pitch series] --> P4
+    end
+    P1 --> F[decision.fuse]
+    P2 --> F
+    P3 --> F
+    P4 --> F
+```
+
 ## How to reproduce these results
 
 Every number in the Evaluation table above comes from a command that can
