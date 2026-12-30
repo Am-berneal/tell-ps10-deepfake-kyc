@@ -1,19 +1,28 @@
-# Model card — Tell (capture-integrity pillar)
+# Model card — Tell (all four PS-10 pillars)
 
 PS-10 explicitly asks for a fairness report and model card alongside the
-decision system itself. This document is that deliverable for the one
-pillar that's actually implemented. It follows the honesty standard used
-throughout this project: no number appears here unless it was actually
-measured, and no capability is claimed unless it was actually tested.
+decision system itself. This document covers all four implemented
+pillars — capture integrity, face liveness, voice authenticity,
+challenge-response — fused by `decision.fuse()`. It follows the honesty
+standard used throughout this project: no number appears here unless it
+was actually measured, and no capability is claimed unless it was
+actually tested. *(This card originally covered capture integrity alone,
+from when it was the only implemented pillar; updated here once the
+other three caught up, rather than left to silently go stale.)*
 
 ## Intended use
 
 Flag a video-KYC capture session as `clean`, `suspicious`, or
-`inconclusive` based on RTP packet arrival-timing regularity and known
-virtual-camera device-label signatures, as one input to a human-reviewable
-allow/escalate/reject decision. Intended to run alongside the other three
-PS-10 pillars (face liveness, voice authenticity, challenge-response),
-none of which are implemented in this build.
+`inconclusive` across four independent signals — RTP packet
+arrival-timing regularity + known virtual-camera device-label signatures
+(capture integrity), eye-blink Eye-Aspect-Ratio dynamics (face liveness),
+pitch-period jitter (voice authenticity), and server-issued
+look-direction challenge compliance via head pose (challenge-response) —
+fused into one human-reviewable allow/escalate/reject decision. All four
+pillars are implemented and fused for real (see README §3); three of the
+four are now also fed by real, live browser-side telemetry extraction
+(README §10 has what's unverified about that specifically — real camera
+hardware, not the classification logic).
 
 ## Out-of-scope uses
 
@@ -33,11 +42,16 @@ none of which are implemented in this build.
 
 ## Training data
 
-**None.** This is a threshold/rule-based classifier (RFC 3550 jitter
-statistics + a device-label substring match), not a trained model. There
-is no training set, so there is no training-data provenance, licensing,
-or consent question to answer for this pillar — stated here because a
-reviewer would otherwise reasonably ask.
+**None, for any of the four pillars.** All four are threshold/rule-based
+classifiers — RFC 3550 jitter statistics + a device-label substring match
+(capture integrity), Eye-Aspect-Ratio dip detection (face liveness),
+pitch-period jitter (voice authenticity), and signed head-pose motion
+against a server-issued challenge (challenge-response) — not trained
+models. There is no training set for any of them, so there is no
+training-data provenance, licensing, or consent question to answer —
+stated here because a reviewer would otherwise reasonably ask. (AASIST,
+a *trained* model, was evaluated and deliberately not shipped for voice
+authenticity — see that module's own docstring for why.)
 
 ## Evaluation data and results
 
@@ -53,6 +67,9 @@ tight against ordinary internet jitter). Specifically:
 | ~10x jitter separation between synthetic natural- and virtual-camera patterns, across 5 seeds | Actually executed, see `test_capture_integrity.py` | Separation on a **real** webcam vs. **real** OBS virtual camera — not yet measured (see README §10) |
 | 0.678ms jitter on a real but unrelated network path | Actually executed, see `real_network_probe.py` | Jitter behavior on a network path actually carrying a live KYC video session |
 | Sub-10ms detection latency (p50 4.5ms pure pipeline / 7.1ms full HTTP) | Actually executed, see `backend/benchmark_latency.py` | Latency over a real network socket, or under concurrent load |
+| Voice-authenticity jitter technique separates real from fake speech | A real, peer-reviewed IEEE Access paper (Li et al. 2023, DOI 10.1109/ACCESS.2023.3301616) measured this on real datasets (ADD2022/2023) — cited in [`voice_authenticity.py`](voice_authenticity.py), not re-run here | Their finding that *shimmer* separates better than jitter alone, which this build doesn't implement yet |
+| Our jitter calculation tracks the real Praat "jitter (local)" algorithm on real audio | Actually executed: [`real_data_validation.py`](real_data_validation.py) runs `classify_voice()` against a real human speech recording and a real `espeak` TTS sample, cross-checked against Praat's native call (2.605%/2.074% and 0.938%/0.865% respectively) | Validation against the official ASVspoof 2019 database (DOI 10.7488/ds/2555) at full scale — identified as the right real benchmark, not run here (tens of GB, beyond this environment's limits) |
+| EAR ≈ 0.2 is a real, literature-corroborated blink threshold | Multiple independent peer-reviewed studies (not this project's own run) report ~0.2 as the working cutoff on real annotated datasets (Eyeblink8, ZJU, CEW, TalkingFace) — cited in [`face_liveness.py`](face_liveness.py) | This project running its own `classify_blinks()` against one of those real datasets itself — not done (no licensed, redistributable real blink video available to this build) |
 
 ## Fairness
 
@@ -68,6 +85,19 @@ this project's scope (explicit boundary: no real customer data, consented
 actors/synthetic identities/named datasets only — and no such dataset was
 built or obtained for this prototype).
 
+The same structural argument, and the same caveat, extends to the other
+three pillars, each with its own honest asterisk: face liveness (EAR)
+measures eyelid geometry, not skin tone or facial structure, but blink
+*rate* and eyelid shape both have known real demographic and age-related
+variation in the literature — untested here. Voice authenticity (pitch
+jitter) is pitch-independent by construction (it's a ratio, not an
+absolute F0 value), which should make it largely invariant across
+voice pitch ranges — also untested here, and the real-data run described
+below did not include a demographically varied speaker set. Pose-based
+challenge-response measures head rotation in degrees, not appearance —
+the most demographically-neutral of the four by construction, same
+caveat on real-world testing applying regardless.
+
 **What a real fairness evaluation would need, stated honestly rather than
 invented:** sessions from a demographically diverse, consented participant
 pool, captured on a representative range of real camera hardware (not
@@ -76,10 +106,18 @@ false-reject rates for `capture_integrity` across groups and camera types.
 None of that exists for this submission. A judge asking "did you test for
 bias" deserves this answer, not a fabricated metric.
 
-## Known limitations (consolidated from README §10)
+## Known limitations (consolidated from [README §10](README.md#10-known-limitations-and-roadmap), full table there — not duplicated here)
 
-- Validated on synthetic timing data only; the real webcam-vs-OBS hardware
-  check is the single highest-priority remaining validation step.
+- Capture integrity: validated on synthetic timing data only; the real
+  webcam-vs-OBS hardware check is the single highest-priority remaining
+  validation step.
+- Face liveness / voice authenticity / challenge-response: live browser
+  extraction is now built, but never run against a real face or
+  microphone in this environment — the pose axis-sign convention and the
+  EAR/jitter thresholds are unverified on real sensor noise.
+- Voice authenticity specifically now has one real-data result (see
+  Evaluation table above): it ships jitter only, when real IEEE research
+  found shimmer the stronger of the two — a named upgrade, not yet built.
 - The flat/per-session threshold still assumes the session's own baseline
   window isn't already compromised at capture start.
 - Device-label matching is a known-weak fast path by design (see

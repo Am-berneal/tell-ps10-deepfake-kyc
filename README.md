@@ -320,6 +320,7 @@ psc10-capture-integrity/
 ├── demo.py                     # seeded 4-scenario CLI walkthrough
 ├── make_backup_clip.py         # renders demo.py's output to a video clip
 ├── real_network_probe.py       # live-network jitter sanity check
+├── real_data_validation.py     # voice_authenticity.py run against REAL speech, not synthetic (§9)
 ├── requirements.txt
 ├── test_*.py                    # unit tests for every module above (53 of 63 total; the other 10 are backend/test_*.py)
 ├── MODEL_CARD.md                # fairness report + model card (PS-10 ask)
@@ -359,6 +360,7 @@ psc10-capture-integrity/
 [`decision.py`](decision.py) · [`device_check.py`](device_check.py) ·
 [`face_liveness.py`](face_liveness.py) · [`voice_authenticity.py`](voice_authenticity.py) ·
 [`challenge_response.py`](challenge_response.py) · [`session_binding.py`](session_binding.py) ·
+[`real_data_validation.py`](real_data_validation.py) ·
 [`demo.py`](demo.py) · [`backend/app.py`](backend/app.py) ·
 [`backend/audit_log.py`](backend/audit_log.py) · [`backend/benchmark_latency.py`](backend/benchmark_latency.py) ·
 [`backend/Dockerfile`](backend/Dockerfile) · [`MODEL_CARD.md`](MODEL_CARD.md) ·
@@ -610,6 +612,37 @@ is named explicitly in that module's own docstring as the recommended
 upgrade path for a real deployment — this is a scoped, honest
 substitution, not a secret downgrade.
 
+**Moving from "synthetic only" to real data, where it was actually
+possible.** Every quantitative claim in this project started on
+synthetic generators, stated plainly throughout. Rather than leave that
+unexamined, a real-data pass was done specifically for voice
+authenticity: [`real_data_validation.py`](real_data_validation.py) runs
+[`voice_authenticity.classify_voice()`](voice_authenticity.py) against a
+**real** human speech recording and a **real** `espeak`-synthesized
+rendering of the same passage (not hand-crafted F0 arrays), cross-checked
+against Praat's own native `Get jitter (local)` call via
+[`praat-parselmouth`](https://parselmouth.readthedocs.io/). The result,
+recorded in full in that script and in
+[`voice_authenticity.py`](voice_authenticity.py)'s docstring: our number
+tracks Praat's real algorithm closely (2.605%/2.074% real speech,
+0.938%/0.865% real TTS) — but the real TTS sample's jitter sits *above*
+this project's suspicion threshold, meaning it would **not** have been
+flagged. That's a real limitation synthetic-only testing couldn't have
+surfaced, and it lines up exactly with a real, peer-reviewed IEEE Access
+finding (Li et al., 2023, DOI 10.1109/ACCESS.2023.3301616) that *shimmer*
+— not shipped here — separates real from fake speech more reliably than
+jitter alone. The same pass identified the official
+[ASVspoof 2019](https://datashare.ed.ac.uk/handle/10283/3336) database
+(DOI 10.7488/ds/2555) as the correct real benchmark for a full
+validation, and confirmed (rather than assumed) that the EAR≈0.2 blink
+threshold is independently corroborated across multiple real,
+peer-reviewed studies run on real annotated video datasets (Eyeblink8,
+ZJU, CEW, TalkingFace) — see [`face_liveness.py`](face_liveness.py)'s
+docstring for the specific sources. Neither ASVspoof's full archive nor
+a real blink-video dataset was actually run against in this build (sizes
+and licensing respectively put them out of reach here), named as the
+next real-data step rather than silently left as still-synthetic.
+
 ---
 
 ## 10. Known limitations and roadmap
@@ -619,6 +652,8 @@ substitution, not a secret downgrade.
 | 🥇 | Jitter separation is measured on **synthetic** arrival-time data only | No real camera/OBS hardware available in this build environment | Run a real webcam vs. real OBS virtual camera and confirm the gap holds — the single highest-priority remaining check |
 | 🚧 | Live browser-side telemetry for [face liveness](face_liveness.py), [voice authenticity](voice_authenticity.py), and [challenge-response](challenge_response.py) is now built ([`faceLandmarker.js`](frontend/src/lib/faceLandmarker.js), [`ear.js`](frontend/src/lib/ear.js), [`pose.js`](frontend/src/lib/pose.js), [`pitchTracker.js`](frontend/src/lib/pitchTracker.js)) but **never run against a real face or voice** | No camera or microphone available in this build environment | Run it against a real face/voice and confirm: (1) `pose.js`'s yaw/pitch **sign convention** matches a physical "look left/right/up/down" (documented candidate fix is a one-line sign flip, see its own code comment); (2) the carried-over EAR (0.21) and jitter (0.20%) thresholds still separate genuine from spoofed on real sensor noise, not just synthetic data |
 | 🌐 | `faceLandmarker.js` fetches MediaPipe's WASM runtime + `.task` model file (~a few MB) from Google's public CDN on first load | Browser-side ML models aren't bundled in the npm package; this is standard practice, not a shortcut, but it's a real external dependency | The demo machine needs internet access at least once before first use; for an offline/air-gapped venue, self-host the WASM + model assets in advance and point `faceLandmarker.js`'s `WASM_BASE`/`MODEL_URL` at them |
+| 🎙️ | [`voice_authenticity.py`](voice_authenticity.py) ships **jitter only**; a real-data check ([`real_data_validation.py`](real_data_validation.py), [§9](#9-design-decisions-worth-knowing-before-youre-asked)) found a real TTS sample's jitter sits above our suspicion threshold | A real, peer-reviewed IEEE Access paper (Li et al. 2023) found **shimmer** the stronger of the two discriminators, not implemented here | Add a `shimmer_percent` feature alongside jitter, same pattern as the existing module, and re-run against real audio |
+| 📼 | No real annotated video dataset (e.g. [Eyeblink8](https://dspace.jaist.ac.jp)) or the official [ASVspoof 2019](https://datashare.ed.ac.uk/handle/10283/3336) database has been run against this project's own classifiers at scale | Eyeblink8 has no clear redistribution-friendly mirror this build could license-check and fetch; ASVspoof's archives are tens of GB, beyond this environment's per-command time/size limits | Either dataset, run once against `classify_blinks()` / `classify_voice()` exactly as `real_data_validation.py` already does for one real sample, would be the strongest remaining evidence upgrade available |
 | 🔐 | Session-binding proof channel | Needs a client-side mechanism (e.g. overlaying the nonce into the video feed) not yet designed | Design and implement the out-of-band proof, then wire `verify_binding` into the real flow |
 | 🧪 | Frontend has no automated tests | Time budget prioritized backend logic, which carries the actual detection claims | Add component/integration tests once the UI stabilizes |
 | 🏢 | Settings/pillar state is process-global, not per-tenant | Fine for a single-instance hackathon demo | Key `_SETTINGS` by tenant/policy before any multi-operator deployment |

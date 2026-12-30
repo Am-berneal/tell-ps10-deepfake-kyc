@@ -1,11 +1,15 @@
 """
 PS-10 pillar: voice authenticity.
 
-Honesty note, same tier as the other two pillars: no microphone exists in
-this sandbox, so this runs on an F0 (pitch) contour -- a plain list of
+Honesty note, updated: this sandbox still has no microphone, so this
+module itself runs on an F0 (pitch) contour -- a plain list of
 fundamental-frequency values per analysis frame, the standard output of
 any pitch tracker (e.g. YIN, autocorrelation, or praat-parselmouth) -- not
-on raw audio.
+on raw audio. That gap is now closed one layer up, though: the live
+session UI (frontend/src/lib/pitchTracker.js) extracts a real contour
+from a real microphone via Web Audio autocorrelation and sends it here
+(see README §3/§10 for what's still unverified about that: real hardware,
+not this module's math).
 
 What was actually attempted and what wasn't, stated plainly: AASIST /
 AASIST-L (clovaai/aasist, MIT-licensed, pretrained, no training required)
@@ -35,6 +39,45 @@ pillar already looks for in packet timing, and its face-liveness pillar
 looks for in blink timing. All three pillars share one underlying
 principle, stated once here rather than three times: manipulated capture
 tends to be more regular than genuine capture, not less.
+
+Real-world grounding for this technique and threshold, not just this
+project's own synthetic generators below:
+
+- Kai Li, Xugang Lu, Masato Akagi, Masashi Unoki, "Contributions of
+  Jitter and Shimmer in the Voice for Fake Audio Detection," IEEE Access,
+  vol. 11, pp. 84689-84698, 2023 (DOI: 10.1109/ACCESS.2023.3301616) --
+  peer-reviewed, IEEE-published confirmation, measured on the real
+  ADD2022/ADD2023 datasets, that jitter and shimmer differ between
+  genuine and fake speech. Stated honestly, not oversold: their result
+  found *shimmer* the stronger discriminator of the two, with jitter
+  alone a weaker signal -- this module ships jitter only, so shimmer is
+  a real, literature-motivated upgrade, not yet implemented (README §10).
+- A cross-sectional clinical study of 70 vocally healthy adults (Diaz et
+  al., Philippine Journal of Otolaryngology-Head and Neck Surgery)
+  reports jitter(local) = 0.46% ± 0.184% for healthy male voices -- a
+  real, peer-reviewed normative baseline, replacing a vaguer earlier
+  placeholder range in this docstring.
+- The official ASVspoof 2019 database (Wang et al., Computer Speech &
+  Language, 2020; dataset DOI 10.7488/ds/2555, University of Edinburgh
+  DataShare, Open Data Commons Attribution License, freely downloadable)
+  is the standard real bonafide-vs-spoofed-speech benchmark for this
+  exact problem. It was not run against in this build -- its archives are
+  tens of GB, well beyond what this environment's per-command limits and
+  time budget allow -- named here as the correct next real-data step, not
+  silently skipped.
+- What *was* actually run, in this session, against real (not synthetic)
+  audio: `real_data_validation.py` feeds this module's own
+  `classify_voice()` a REAL human speech recording (the standard
+  Praat/Parselmouth phonetics-tutorial clip) and a REAL `espeak` TTS
+  rendering of the same passage, cross-checked against Praat's own
+  native "Get jitter (local)" call. Result, recorded in full in that
+  script's docstring: the real human sample measured 2.605% jitter
+  (correctly read as natural); the real TTS sample measured 0.938% --
+  lower, consistent with the hypothesis, but *not* below
+  JITTER_SUSPICIOUS_BELOW_PERCENT (0.20%), so it would not have been
+  flagged. That's a genuine limitation this project's synthetic-only
+  tests could not have surfaced on their own, which is exactly why it's
+  stated here instead of only in a passing test.
 """
 
 from __future__ import annotations
