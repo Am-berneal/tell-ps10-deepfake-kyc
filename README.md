@@ -452,14 +452,14 @@ consistent with how every other claim in this README is tiered.
 
 ## 7. API reference
 
-| Endpoint | Method | Purpose |
-|---|---|---|
-| `/api/session/start` | POST | Issues a session ID, a nonce, and computes (server-side) its HMAC binding tag |
-| `/api/session/signal` | POST | Submits device label + arrival timestamps; runs the full detection + fusion pipeline; returns the decision |
-| `/api/session/{id}/verify_binding` | GET | Exercises `verify_binding()` against a submitted tag — see [§9](#9-design-decisions-worth-knowing-before-youre-asked) for what this does and doesn’t prove |
-| `/api/settings` | GET / POST | Reads/updates the threshold-calibration factor and which pillars are consulted |
-| `/api/audit/log` | GET | Returns the full hash-chained decision log |
-| `/api/audit/verify` | GET | Recomputes every hash in the chain and reports whether it's intact |
+| | Endpoint | Method | Purpose |
+|---|---|---|---|
+| 🆕 | `/api/session/start` | POST | Issues a session ID, a nonce, and computes (server-side) its HMAC binding tag |
+| 📶 | `/api/session/signal` | POST | Submits device label + arrival timestamps; runs the full detection + fusion pipeline; returns the decision |
+| 🔗 | `/api/session/{id}/verify_binding` | GET | Exercises `verify_binding()` against a submitted tag — see [§9](#9-design-decisions-worth-knowing-before-youre-asked) for what this does and doesn’t prove |
+| ⚙️ | `/api/settings` | GET / POST | Reads/updates the threshold-calibration factor and which pillars are consulted |
+| 📜 | `/api/audit/log` | GET | Returns the full hash-chained decision log |
+| ✅ | `/api/audit/verify` | GET | Recomputes every hash in the chain and reports whether it's intact |
 
 ---
 
@@ -493,10 +493,10 @@ conflated into the same misleading reason code).
 **Latency, measured, not assumed** ([`backend/benchmark_latency.py`](backend/benchmark_latency.py), N=500
 runs):
 
-| Path | p50 | p95 | p99 |
-|---|---|---|---|
-| Pure detection pipeline (no HTTP) | 4.5ms | 4.7ms | 5.2ms |
-| Full HTTP round trip (in-process, no real network) | 7.1ms | 7.6ms | 7.8ms |
+| | Path | p50 | p95 | p99 |
+|---|---|---|---|---|
+| 🧮 | Pure detection pipeline (no HTTP) | 4.5ms | 4.7ms | 5.2ms |
+| 🌐 | Full HTTP round trip (in-process, no real network) | 7.1ms | 7.6ms | 7.8ms |
 
 Not measured: real network latency over an actual socket, latency under
 concurrent load, and the camera-side ~60-frame collection window itself
@@ -747,13 +747,15 @@ upfront about what's original and what's prior art.
 (first done in [§2](#2-how-we-got-to-this-solution) point 2, restated
 here for one place to check):
 
-| Dependency | License | Note |
-|---|---|---|
-| [aiortc](https://github.com/aiortc/aiortc) / aioice / pylibsrtp | BSD-3-Clause | Real RTP jitter stats ([capture_integrity.py](capture_integrity.py)) |
-| [MediaPipe](https://ai.google.dev/edge/mediapipe) (`@mediapipe/tasks-vision`) | Apache-2.0 | In-browser face landmarks ([faceLandmarker.js](frontend/src/lib/faceLandmarker.js)) |
-| [AASIST](https://github.com/clovaai/aasist) | MIT | Named as the recommended upgrade path for voice authenticity, not shipped (see [§9](#9-design-decisions-worth-knowing-before-youre-asked)) |
-| FastAPI, React, Vite, Tailwind CSS, Framer Motion, Three.js | MIT | Application framework/UI layer |
-| PyAV (if installed via the default wheel) | GPL-3.0 | Not a direct dependency of this project; flagged in [§2](#2-how-we-got-to-this-solution) because it surfaced during the licensing audit — an LGPL-only build exists if it matters for your distribution |
+| | Dependency | License | Note |
+|---|---|---|---|
+| 📡 | [aiortc](https://github.com/aiortc/aiortc) / aioice / pylibsrtp | BSD-3-Clause | Real RTP jitter stats ([capture_integrity.py](capture_integrity.py)) |
+| 👁️ | [MediaPipe](https://ai.google.dev/edge/mediapipe) (`@mediapipe/tasks-vision`) | Apache-2.0 | In-browser face landmarks ([faceLandmarker.js](frontend/src/lib/faceLandmarker.js)) |
+| 🎙️ | [AASIST](https://github.com/clovaai/aasist) | MIT | Named as the recommended upgrade path for voice authenticity, not shipped (see [§9](#9-design-decisions-worth-knowing-before-youre-asked)) |
+| 🧱 | FastAPI, React, Vite, Tailwind CSS, Framer Motion, Three.js | MIT | Application framework/UI layer |
+| 🎞️ | PyAV (if installed via the default wheel) | GPL-3.0 | Not a direct dependency of this project; flagged in [§2](#2-how-we-got-to-this-solution) because it surfaced during the licensing audit — an LGPL-only build exists if it matters for your distribution |
+| 🔬 | [praat-parselmouth](https://github.com/YannickJadoul/Parselmouth) | GPL-3.0 | Used only by the optional, non-shipped [`real_data_validation.py`](real_data_validation.py) script — not a runtime dependency of the app itself, not imported by anything in `requirements.txt` |
+| 🗣️ | [espeak](http://espeak.sourceforge.net/) | GPL-3.0 | Same as above — used at the OS level by `real_data_validation.py` to generate a comparison TTS sample, not bundled or redistributed |
 
 None of the above is modified or redistributed as source in this repo —
 they're used as installed dependencies, which is within MIT's (and the
@@ -783,53 +785,36 @@ inline:
 
 ## 14. FAQ
 
-**Is any of this a trained AI model?** No. All four pillars are
-threshold/rule-based classifiers on top of real signal-processing math —
-see [`MODEL_CARD.md`](MODEL_CARD.md#model-details) for the precise
-breakdown and why ([§2](#2-how-we-got-to-this-solution) point 2 covers
-the one trained-model path that was evaluated and deliberately not shipped).
-
-**Does this store my camera or microphone data?** No raw video or audio
-is stored or sent anywhere — the browser extracts numbers locally
-(frame timestamps, an EAR series, a head-pose series, a pitch contour)
-and only those numbers are sent to the backend. See
-[`MODEL_CARD.md`](MODEL_CARD.md#ethical-considerations).
-
-**Why does the demo need a virtual camera like OBS?** To *show* the
-REJECT path live without needing two physical cameras — selecting OBS
-Virtual Camera as the input device is the easiest repeatable way to feed
-the session a feed with different timing/label characteristics than a
-real webcam. See [§6 Quickstart](#6-quickstart).
-
-**Can I use this in a real KYC pipeline as-is?** No — read
-[`MODEL_CARD.md`](MODEL_CARD.md#caveats-and-recommendations) first. This
-is a hackathon prototype with explicitly stated, unresolved gaps (no
-real-hardware validation, no fairness evaluation, single-pillar reliance
-risk). It's a real, working implementation of the *approach*, not a
-production-ready system.
-
-**Why MIT and not something stricter?** Answered in full in
-[§12 License](#12-license) — short version: this is a public submission
-meant to be inspected and built on, and MIT keeps the only real
-requirement (attribution) without adding friction.
-
-**Is this project still being worked on?** Yes — see
-[§10](#10-known-limitations-and-roadmap) for the live roadmap and
-[`PROMPTS.md`](PROMPTS.md) for the running build log.
+| | Question | Answer |
+|---|---|---|
+| 🤖 | Is any of this a trained AI model? | No. All four pillars are threshold/rule-based classifiers on top of real signal-processing math — see [`MODEL_CARD.md`](MODEL_CARD.md#model-details) for the precise breakdown and why ([§2](#2-how-we-got-to-this-solution) point 2 covers the one trained-model path that was evaluated and deliberately not shipped) |
+| 🔒 | Does this store my camera or microphone data? | No raw video or audio is stored or sent anywhere — the browser extracts numbers locally (frame timestamps, an EAR series, a head-pose series, a pitch contour) and only those numbers are sent to the backend. See [`MODEL_CARD.md`](MODEL_CARD.md#ethical-considerations) |
+| 🎥 | Why does the demo need a virtual camera like OBS? | To *show* the REJECT path live without needing two physical cameras — selecting OBS Virtual Camera as the input device is the easiest repeatable way to feed the session a feed with different timing/label characteristics than a real webcam. See [§6 Quickstart](#6-quickstart) |
+| 🏭 | Can I use this in a real KYC pipeline as-is? | No — read [`MODEL_CARD.md`](MODEL_CARD.md#caveats-and-recommendations) first. This is a hackathon prototype with explicitly stated, unresolved gaps (no real-hardware validation, no fairness evaluation, single-pillar reliance risk). It's a real, working implementation of the *approach*, not a production-ready system |
+| ⚖️ | Why MIT and not something stricter? | Answered in full in [§12 License](#12-license) — short version: this is a public submission meant to be inspected and built on, and MIT keeps the only real requirement (attribution) without adding friction |
+| 🚧 | Is this project still being worked on? | Yes — see [§10](#10-known-limitations-and-roadmap) for the live roadmap and [`PROMPTS.md`](PROMPTS.md) for the running build log |
+| 🌐 | Does this need internet access to run? | The backend/core logic doesn't. The live browser session does, at least once, to fetch MediaPipe's WASM + model files from Google's CDN ([§10](#10-known-limitations-and-roadmap)) — an air-gapped demo venue needs to self-host those assets in advance |
+| 🧩 | Why isn't a real deep-learning model used anywhere? | Deliberate, stated choice — see [§2](#2-how-we-got-to-this-solution) point 1 and `voice_authenticity.py`'s docstring for the one case (AASIST) where a trained model was actually attempted and why it was abandoned for this build |
+| 📊 | Where's the fairness report PS-10 asks for? | [`MODEL_CARD.md`](MODEL_CARD.md), per [§3](#3-what-ps-10-asks-for-and-what-this-build-actually-does)'s status table — and its Fairness section is explicit that no demographic evaluation was performed, not just that one wasn't needed |
+| 💻 | What do I need installed to run this locally? | [Python 3.11+](https://www.python.org/) and [Node 20+](https://nodejs.org/) — see [§6 Quickstart](#6-quickstart) for exact commands; no GPU, Docker, or database is required for the default path |
 
 ---
 
 ## 15. Troubleshooting
 
-| Symptom | Likely cause | Fix |
-|---|---|---|
-| Browser never asks for camera/mic permission, or the live session screen stays stuck on "Checking capture integrity…" | Permission denied, or no camera/mic device present | Check the browser's site permissions for `localhost:5173`; [`ConnectCamera.jsx`](frontend/src/screens/ConnectCamera.jsx) falls back to video-only if mic access fails, so audio alone won't block the session |
-| "Face liveness + challenge: no face detected this session" never clears | [MediaPipe's model files](frontend/src/lib/faceLandmarker.js) couldn't load from Google's CDN | Needs internet access on first load (see [§10](#10-known-limitations-and-roadmap)) — check the browser console for a blocked/failed fetch to `storage.googleapis.com` or `cdn.jsdelivr.net` |
-| `uvicorn app:app --reload --port 8000` fails immediately | Run from the wrong directory, or dependencies not installed | Must be run from inside `backend/` after `pip install -r backend/requirements.txt` — see [§6](#6-quickstart) |
-| Frontend shows a blank page / network errors in the console | Backend isn't running, or is on a different port | Confirm `backend/app.py` is up on `:8000` before `npm run dev`; the frontend has no built-in retry for a backend that was never started (only for one that drops mid-session, via [`ConnectionLost.jsx`](frontend/src/screens/ConnectionLost.jsx)) |
-| Decision always comes back ESCALATE/REJECT even on a normal webcam | Repeated-offender escalation from earlier test attempts on the same device label | Expected behavior, not a bug — see [`decision.escalate_on_repeated_offenses()`](decision.py) and [§9](#9-design-decisions-worth-knowing-before-youre-asked); restart the backend process to clear in-memory session history |
-| `git push` fails with a message about this environment blocking uploads | You're running a git command from an AI sandbox/agent shell, not your own terminal | Expected — these environments can read from GitHub but not push to it; run `git push` from your own machine's terminal |
-| `python -m unittest discover -v` reports fewer than 63 tests | It doesn't recurse into `backend/` from the repo root (see [§8](#8-testing)) | Run the backend's tests separately: `cd backend && python -m unittest discover -v`, or use `python -m pytest` from the root for all 63 in one command |
+| | Symptom | Likely cause | Fix |
+|---|---|---|---|
+| 🎥 | Browser never asks for camera/mic permission, or the live session screen stays stuck on "Checking capture integrity…" | Permission denied, or no camera/mic device present | Check the browser's site permissions for `localhost:5173`; [`ConnectCamera.jsx`](frontend/src/screens/ConnectCamera.jsx) falls back to video-only if mic access fails, so audio alone won't block the session |
+| 👁️ | "Face liveness + challenge: no face detected this session" never clears | [MediaPipe's model files](frontend/src/lib/faceLandmarker.js) couldn't load from Google's CDN | Needs internet access on first load (see [§10](#10-known-limitations-and-roadmap)) — check the browser console for a blocked/failed fetch to `storage.googleapis.com` or `cdn.jsdelivr.net` |
+| 🙋 | Challenge direction seems backwards (asked to "look right," REJECT fires anyway) | [`pose.js`](frontend/src/lib/pose.js)'s yaw/pitch sign convention is unverified against real hardware (named explicitly in [§10](#10-known-limitations-and-roadmap)) | Flip the sign in `pose.js`'s `yawPitchFromMatrix()` per its own code comment, then re-test — this is the single most likely real-hardware surprise in the whole build |
+| 🔌 | `uvicorn app:app --reload --port 8000` fails immediately | Run from the wrong directory, or dependencies not installed | Must be run from inside `backend/` after `pip install -r backend/requirements.txt` — see [§6](#6-quickstart) |
+| 🖥️ | Frontend shows a blank page / network errors in the console | Backend isn't running, or is on a different port | Confirm `backend/app.py` is up on `:8000` before `npm run dev`; the frontend has no built-in retry for a backend that was never started (only for one that drops mid-session, via [`ConnectionLost.jsx`](frontend/src/screens/ConnectionLost.jsx)) |
+| 🔁 | Decision always comes back ESCALATE/REJECT even on a normal webcam | Repeated-offender escalation from earlier test attempts on the same device label | Expected behavior, not a bug — see [`decision.escalate_on_repeated_offenses()`](decision.py) and [§9](#9-design-decisions-worth-knowing-before-youre-asked); restart the backend process to clear in-memory session history |
+| ⚙️ | Settings toggles don't seem to do anything | Settings are process-global and in-memory ([§17](#17-security)) | Confirm you're looking at the same backend process you toggled it on; a restart resets every toggle to its default |
+| 🎙️ | Voice authenticity never flags an obviously synthetic voice | Current threshold ships jitter only, and real-data testing found it can miss some real TTS output ([§9](#9-design-decisions-worth-knowing-before-youre-asked)) | Known, named limitation, not a bug to chase — see the shimmer-feature roadmap item in [§10](#10-known-limitations-and-roadmap) |
+| 🐙 | `git push` fails with a message about this environment blocking uploads | You're running a git command from an AI sandbox/agent shell, not your own terminal | Expected — these environments can read from GitHub but not push to it; run `git push` from your own machine's terminal |
+| 🧪 | `python -m unittest discover -v` reports fewer than 63 tests | It doesn't recurse into `backend/` from the repo root (see [§8](#8-testing)) | Run the backend's tests separately: `cd backend && python -m unittest discover -v`, or use `python -m pytest` from the root for all 63 in one command |
+| 🐳 | `docker build -f backend/Dockerfile -t tell-backend .` behaves unexpectedly | The Dockerfile was written and reasoned through but never build-verified in this build environment (no Docker daemon available here, [§10](#10-known-limitations-and-roadmap)) | Open an issue on the [repository](https://github.com/Am-berneal/tell-ps10-deepfake-kyc) with the exact error — this is the one path this project could not self-check |
 
 ---
 
@@ -839,43 +824,15 @@ Informal, hackathon-pace changelog — not SemVer-tagged releases, but a
 true record of what changed and when, cross-referenced with
 [`PROMPTS.md`](PROMPTS.md)'s prompt log rather than invented after the fact:
 
-- **v0.1 — Capture integrity only.** The first working, tested pillar:
-  real RTP jitter via [aiortc](https://github.com/aiortc/aiortc), the
-  [device-label fast path](device_check.py), and the fusion/decision
-  layer with a single implemented pillar and three honest
-  `pillar_not_implemented` stubs.
-- **v0.2 — Three more real pillars.** [`face_liveness.py`](face_liveness.py),
-  [`voice_authenticity.py`](voice_authenticity.py), and
-  [`challenge_response.py`](challenge_response.py) implemented for real
-  against the same fusion contract — backend-complete, but with no live
-  browser telemetry yet (stated as the top limitation at the time).
-- **v0.3 — Hero banner, full hyperlinking, MIT license.** Design pass:
-  [`assets/hero.svg`](assets/hero.svg), Mermaid architecture/sequence
-  diagrams, every file/claim in the README linked to a real source, and
-  a genuine [`LICENSE`](LICENSE) added to back the badge that had been
-  claiming one.
-- **v0.4 — Real live browser capture.** [MediaPipe FaceLandmarker](frontend/src/lib/faceLandmarker.js),
-  [EAR extraction](frontend/src/lib/ear.js), [head-pose extraction](frontend/src/lib/pose.js),
-  and a [Web Audio pitch tracker](frontend/src/lib/pitchTracker.js) wired
-  into [`LiveSession.jsx`](frontend/src/screens/LiveSession.jsx) — closing
-  the "backend real, no live telemetry" gap for three of four pillars.
-  Also fixed a stale test-count claim found while verifying this (53 →
-  the actual 63, across two `unittest discover` invocations, not one).
-- **v0.5 — Real-data validation.** [`real_data_validation.py`](real_data_validation.py)
-  runs `voice_authenticity.classify_voice()` against real human speech
-  and a real TTS sample via Praat/Parselmouth, cross-checked against
-  Praat's own native jitter calculation; real IEEE/clinical citations
-  replaced placeholder claims in [`voice_authenticity.py`](voice_authenticity.py)
-  and [`face_liveness.py`](face_liveness.py); [`MODEL_CARD.md`](MODEL_CARD.md)
-  brought current after having gone stale during v0.2–v0.4.
-- **v0.6 — Documentation pass.** This section, plus
-  [§11 Development](#11-development), [§12 License](#12-license),
-  [§13 Acknowledgments](#13-acknowledgments), [§14 FAQ](#14-faq),
-  [§15 Troubleshooting](#15-troubleshooting), and §17 Security added;
-  [§2](#2-how-we-got-to-this-solution) shortened for readability; and
-  [`MODEL_CARD.md`](MODEL_CARD.md) extended with Model details, How to
-  reproduce, Ethical considerations, Caveats and recommendations, and
-  Maintainers sections.
+| | Version | What changed |
+|---|---|---|
+| 🧱 | **v0.1 — Capture integrity only** | The first working, tested pillar: real RTP jitter via [aiortc](https://github.com/aiortc/aiortc), the [device-label fast path](device_check.py), and the fusion/decision layer with a single implemented pillar and three honest `pillar_not_implemented` stubs |
+| 🧩 | **v0.2 — Three more real pillars** | [`face_liveness.py`](face_liveness.py), [`voice_authenticity.py`](voice_authenticity.py), and [`challenge_response.py`](challenge_response.py) implemented for real against the same fusion contract — backend-complete, but with no live browser telemetry yet (stated as the top limitation at the time) |
+| 🎨 | **v0.3 — Hero banner, full hyperlinking, MIT license** | Design pass: [`assets/hero.svg`](assets/hero.svg), Mermaid architecture/sequence diagrams, every file/claim in the README linked to a real source, and a genuine [`LICENSE`](LICENSE) added to back the badge that had been claiming one |
+| 🎥 | **v0.4 — Real live browser capture** | [MediaPipe FaceLandmarker](frontend/src/lib/faceLandmarker.js), [EAR extraction](frontend/src/lib/ear.js), [head-pose extraction](frontend/src/lib/pose.js), and a [Web Audio pitch tracker](frontend/src/lib/pitchTracker.js) wired into [`LiveSession.jsx`](frontend/src/screens/LiveSession.jsx) — closing the "backend real, no live telemetry" gap for three of four pillars. Also fixed a stale test-count claim found while verifying this (53 → the actual 63, across two `unittest discover` invocations, not one) |
+| 🔬 | **v0.5 — Real-data validation** | [`real_data_validation.py`](real_data_validation.py) runs `voice_authenticity.classify_voice()` against real human speech and a real TTS sample via Praat/Parselmouth, cross-checked against Praat's own native jitter calculation; real IEEE/clinical citations replaced placeholder claims in [`voice_authenticity.py`](voice_authenticity.py) and [`face_liveness.py`](face_liveness.py); [`MODEL_CARD.md`](MODEL_CARD.md) brought current after having gone stale during v0.2–v0.4 |
+| 📚 | **v0.6 — Documentation pass** | [§11 Development](#11-development), [§12 License](#12-license), [§13 Acknowledgments](#13-acknowledgments), [§14 FAQ](#14-faq), [§15 Troubleshooting](#15-troubleshooting), this section, and [§17 Security](#17-security) added; [§2](#2-how-we-got-to-this-solution) shortened for readability; [`MODEL_CARD.md`](MODEL_CARD.md) extended with Model details, How to reproduce, Ethical considerations, Caveats and recommendations, and Maintainers sections |
+| 🖼️ | **v0.7 — Icons and expanded tables** | Icon columns added to the FAQ, Troubleshooting, Changelog, and Security tables below, plus [`MODEL_CARD.md`](MODEL_CARD.md)'s Model details and Ethical considerations tables; several tables across both files gained additional rows covering real-hardware pose-sign risk, settings being process-global, the shimmer gap, and the never-build-verified Dockerfile |
 
 ---
 
@@ -884,24 +841,15 @@ true record of what changed and when, cross-referenced with
 This is a hackathon prototype, not a hardened production service —
 stated plainly rather than implied otherwise:
 
-- **No authentication or authorization** exists on any API endpoint
-  ([§7](#7-api-reference)). Anyone who can reach `:8000` can call
-  `/api/settings` and change which pillars are enabled, or read the full
-  audit log. Do not expose this backend to an untrusted network as-is.
-- **Settings and session state are process-global, in-memory** (see
-  [§10](#10-known-limitations-and-roadmap)) — restarting the backend
-  clears all of it, and there is no persistence or encryption-at-rest to
-  evaluate because there is no database.
-- **The hash-chained audit log** ([`backend/audit_log.py`](backend/audit_log.py))
-  protects against *tampering with past entries*, not against someone
-  with API access choosing not to log something, or reading the log's
-  contents — it is a tamper-evidence mechanism, not a confidentiality one.
-- **The one actual secret in this system** is the HMAC key behind
-  [`session_binding.py`](session_binding.py); it has no key-rotation or
-  secrets-management story here, consistent with everything else in this
-  README being scoped to a single-instance demo (see
-  [§10](#10-known-limitations-and-roadmap)'s "process-global, not
-  per-tenant" item).
+| | Area | What's actually true today |
+|---|---|---|
+| 🔓 | Authentication/authorization | **None** exists on any API endpoint ([§7](#7-api-reference)). Anyone who can reach `:8000` can call `/api/settings` and change which pillars are enabled, or read the full audit log. Do not expose this backend to an untrusted network as-is |
+| 💾 | State and persistence | **Process-global, in-memory** (see [§10](#10-known-limitations-and-roadmap)) — restarting the backend clears all of it, and there is no persistence or encryption-at-rest to evaluate because there is no database |
+| 🧾 | Audit log integrity | [`backend/audit_log.py`](backend/audit_log.py)'s **hash chain** protects against *tampering with past entries*, not against someone with API access choosing not to log something, or reading the log's contents — it is a tamper-evidence mechanism, not a confidentiality one |
+| 🔑 | Secrets management | The one actual secret in this system is the **HMAC key** behind [`session_binding.py`](session_binding.py); it has no key-rotation or secrets-management story here, consistent with everything else in this README being scoped to a single-instance demo (see [§10](#10-known-limitations-and-roadmap)'s "process-global, not per-tenant" item) |
+| 🌐 | Transport security | No TLS is configured anywhere in this repo — `uvicorn` and `vite` both serve plain HTTP on `localhost` by design for local demo use; a real deployment needs a reverse proxy (e.g. nginx/Caddy) terminating HTTPS in front of both |
+| 📦 | Dependency supply chain | No `pip-audit`/`npm audit`/Dependabot configured in this repository ([§11 Development](#11-development)); dependency versions are pinned in [`backend/requirements.txt`](backend/requirements.txt)/[`frontend/package.json`](frontend/package.json) but not scanned for known CVEs as part of CI here |
+| 🎥 | Third-party CDN trust | The live session depends on fetching MediaPipe's WASM + model files from Google's CDN at runtime ([§10](#10-known-limitations-and-roadmap)) — a compromised CDN response is not pinned/verified by subresource integrity in this build |
 
 **Reporting a real vulnerability:** since this is a hackathon submission
 repository rather than a maintained service with users, please open an
