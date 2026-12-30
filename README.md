@@ -11,7 +11,7 @@ feed you control — and it tells you honestly when it isn't sure.
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/frontend-React%2018-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Tests](https://img.shields.io/badge/tests-71%2F71%20passing-brightgreen?logo=pytest&logoColor=white)](#8-testing)
+[![Tests](https://img.shields.io/badge/tests-73%2F73%20passing-brightgreen?logo=pytest&logoColor=white)](#8-testing)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Status](https://img.shields.io/badge/status-hackathon%20prototype-orange)](#10-known-limitations-and-roadmap)
 
@@ -321,7 +321,7 @@ sequenceDiagram
 | 👁️ | In-browser face landmarks | [MediaPipe FaceLandmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (`@mediapipe/tasks-vision`) | Real facial landmarks + head-pose matrix, entirely client-side (WASM); only the derived EAR/pose numbers leave the browser |
 | 🎙️ | In-browser pitch tracking | Web Audio API (`AnalyserNode` + normalized autocorrelation) | Dependency-free F0 extraction from the live mic signal |
 | 🔗 | Audit trail | [Hash-chained append-only log](backend/audit_log.py) (not a blockchain — [§9](#9-design-decisions-worth-knowing-before-youre-asked) explains why) | Tamper-evidence without consensus/GDPR-erasure conflicts |
-| ✅ | Testing | [`unittest`](https://docs.python.org/3/library/unittest.html) (Python), `vite build` (frontend) | 71 backend/core tests, CI-verified on every push |
+| ✅ | Testing | [`unittest`](https://docs.python.org/3/library/unittest.html) (Python), `vite build` (frontend) | 73 backend/core tests, CI-verified on every push |
 | ⚙️ | CI | [GitHub Actions](https://github.com/features/actions) ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) | Runs the full suite across Python 3.11–3.13 + frontend build |
 
 ---
@@ -343,7 +343,7 @@ psc10-capture-integrity/
 ├── real_data_validation.py     # voice_authenticity.py run against REAL speech, not synthetic (§9)
 ├── requirements.txt
 ├── .env.example                 # the one optional env var this project reads (TELL_HMAC_SECRET)
-├── test_*.py                    # unit tests for every module above (55 of 71 total; the other 16 are backend/test_*.py)
+├── test_*.py                    # unit tests for every module above (55 of 73 total; the other 18 are backend/test_*.py)
 ├── MODEL_CARD.md                # fairness report + model card (PS-10 ask)
 ├── .github/workflows/tests.yml  # CI: full test suite + frontend build
 ├── backend/
@@ -503,13 +503,13 @@ python -m unittest discover -v              # 55 tests: every root-level test_*.
 cd backend && python -m unittest discover -v  # 16 more: backend/test_app_pillars.py + backend/test_audit_log.py + backend/test_server_secret.py
 ```
 
-**71 tests total, all passing** — this is genuinely two commands, not
+**73 tests total, all passing** — this is genuinely two commands, not
 one: `unittest discover`'s default recursion does **not** descend into
 `backend/` from the repo root (confirmed by actually running it, not
 assumed — an earlier version of this README claimed otherwise and was
 wrong), which is exactly why [`.github/workflows/tests.yml`](.github/workflows/tests.yml)
 runs it as two separate CI steps. `python -m pytest` from the repo root
-does collect all 71 in one command, if you have pytest installed.
+does collect all 73 in one command, if you have pytest installed.
 Coverage includes the two real bugs this
 project caught and fixed (see [§9](#9-design-decisions-worth-knowing-before-youre-asked)), the stalled-connection edge case, the
 per-session calibration behavior, the device-label fast path (including a
@@ -737,7 +737,7 @@ next real-data step rather than silently left as still-synthetic.
 | 🔐 | Session-binding proof channel | Needs a client-side mechanism (e.g. overlaying the nonce into the video feed) not yet designed | Design and implement the out-of-band proof, then wire `verify_binding` into the real flow |
 | 🧪 | Frontend has no automated tests | Time budget prioritized backend logic, which carries the actual detection claims | Add component/integration tests once the UI stabilizes |
 | 🏢 | Settings/pillar state is process-global, not per-tenant | Fine for a single-instance hackathon demo | Key `_SETTINGS` by tenant/policy before any multi-operator deployment |
-| 🏷️ | Repeated-offender counter keys on device label | Label is the only identifier available without building real device fingerprinting | Key on a more durable fingerprint (e.g. a hash of stable `getCapabilities()` fields) before relying on this in production |
+| 🏷️ | Repeated-offender counter keys on device label (or, since v0.11, a per-session fallback when no label was supplied) | Label is the only identifier available without building real device fingerprinting, and it's trivially changed by anyone who controls the spoofing device | Key on a more durable fingerprint (e.g. a hash of stable `getCapabilities()` fields) before relying on this in production |
 | 🐳 | [`backend/Dockerfile`](backend/Dockerfile) is written but not build-verified | No Docker daemon available in this build environment | Anyone with Docker can confirm with `docker build -f backend/Dockerfile -t tell-backend .` — genuinely a two-minute check, just not one this environment could run |
 | ⏱️ | Latency benchmark excludes real network sockets, concurrent load, and the ~2s camera-side frame-collection window | Those need real infrastructure/hardware this environment doesn't have | Re-run [`benchmark_latency.py`](backend/benchmark_latency.py)'s approach against a deployed instance under load, and measure the frame-collection window on real camera hardware alongside the still-pending webcam-vs-OBS check above |
 | 📊 | Fairness report ([`MODEL_CARD.md`](MODEL_CARD.md)) states a structural "no demographic signal" argument, not a tested one | No consented, demographically diverse capture dataset exists for this prototype | Build or obtain one before any production claim about disparate impact |
@@ -895,7 +895,7 @@ inline:
 | ⚙️ | Settings toggles don't seem to do anything | Settings are process-global and in-memory ([§17](#17-security)) | Confirm you're looking at the same backend process you toggled it on; a restart resets every toggle to its default |
 | 🎙️ | Voice authenticity never flags an obviously synthetic voice | Current threshold ships jitter only, and real-data testing found it can miss some real TTS output ([§9](#9-design-decisions-worth-knowing-before-youre-asked)) | Known, named limitation, not a bug to chase — see the shimmer-feature roadmap item in [§10](#10-known-limitations-and-roadmap) |
 | 🐙 | `git push` fails with a message about this environment blocking uploads | You're running a git command from an AI sandbox/agent shell, not your own terminal | Expected — these environments can read from GitHub but not push to it; run `git push` from your own machine's terminal |
-| 🧪 | `python -m unittest discover -v` reports fewer than 71 tests | It doesn't recurse into `backend/` from the repo root (see [§8](#8-testing)) | Run the backend's tests separately: `cd backend && python -m unittest discover -v`, or use `python -m pytest` from the root for all 71 in one command |
+| 🧪 | `python -m unittest discover -v` reports fewer than 73 tests | It doesn't recurse into `backend/` from the repo root (see [§8](#8-testing)) | Run the backend's tests separately: `cd backend && python -m unittest discover -v`, or use `python -m pytest` from the root for all 73 in one command |
 | 🐳 | `docker build -f backend/Dockerfile -t tell-backend .` behaves unexpectedly | The Dockerfile was written and reasoned through but never build-verified in this build environment (no Docker daemon available here, [§10](#10-known-limitations-and-roadmap)) | Open an issue on the [repository](https://github.com/Am-berneal/tell-ps10-deepfake-kyc) with the exact error — this is the one path this project could not self-check |
 
 ---
@@ -918,6 +918,7 @@ true record of what changed and when, cross-referenced with
 | 📊 | **v0.8 — Diagrams and a real growth chart** | A decision-flow Mermaid diagram (this section) and a pillar-signal diagram ([`MODEL_CARD.md`](MODEL_CARD.md)), both checked against `decision.py`'s actual code and rendered through `mermaid-cli` before committing; [`PROMPTS.md`](PROMPTS.md) elaborated with a real README-growth chart measured from git history and an honest note that this build environment can't capture live UI screenshots |
 | 🛡️ | **v0.9 — Closed the single-pillar-reliance gap** | [`decision.py`](decision.py)'s `fuse()` now requires corroboration from a second independent pillar before an automatic REJECT — a single suspicious pillar, however confident, escalates to a human reviewer instead (see [§9](#9-design-decisions-worth-knowing-before-youre-asked)); 3 new tests added (66 total); [`demo.py`](demo.py)'s worst-case scenario updated to show the corroborated path; this directly closes one of the three gaps the FAQ's "can I use this in a real pipeline" answer named — the other two (real-hardware validation, fairness evaluation) remain, honestly, because they need real hardware and a real demographic dataset this build doesn't have |
 | ⚙️ | **v0.10 — Configurable secret, skimmable README** | [`backend/app.py`](backend/app.py)'s session-binding HMAC secret can now be pinned across restarts via the optional `TELL_HMAC_SECRET` env var ([`.env.example`](.env.example), 5 new tests, 71 total); the top of this README gained a "Unique?" marker column and a 3-point "why this stands out" callout, and [§6](#6-quickstart) gained a quick-reference table for `demo.py`'s four scenarios — ideas adapted, not copied, after reviewing another team's hackathon README structure |
+| 🐛 | **v0.11 — Two real bugs found and fixed** | A deliberate bug hunt across the whole prototype (not just the usual "add a feature" pass) found two genuine, fixable defects, confirmed by actually reproducing each one rather than by inspection alone: (1) [`backend/app.py`](backend/app.py)'s repeated-offender counter keyed every session with no `device_label` (a normal pre-permission browser state, not evasion) to one shared `"unknown"` bucket — three unrelated strangers' sessions could contaminate each other's counts, and the third one could get auto-REJECTed for two other people's suspicious attempts; now falls back to a per-session key instead, so unrelated sessions never share state, while the same device label retried repeatedly still correctly escalates to REJECT on the third attempt (2 new tests); (2) [`LiveSession.jsx`](frontend/src/screens/LiveSession.jsx)'s jitter collector had no timeout — unlike its two sibling telemetry collectors, which both bail out after a fixed window, it waited purely for a 60-frame count that a stalled or dropped camera feed might never deliver, hanging the entire session forever with no error shown; now capped at twice the face/voice collection window. 73 tests total |
 
 ---
 

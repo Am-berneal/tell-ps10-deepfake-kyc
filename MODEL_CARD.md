@@ -18,7 +18,7 @@ other three caught up, rather than left to silently go stale.)*
 | 🧮 | **Model type** | Four independent rule/threshold-based classifiers, fused by a hand-written decision layer — **not** a single trained model |
 | 🏗️ | **Pillars** | capture_integrity, face_liveness, voice_authenticity, challenge_response — see [README §3](README.md#3-what-ps-10-asks-for-and-what-this-build-actually-does) |
 | 🔢 | **Version covered by this card** | Matches the build described in [`README.md`](README.md) as of this card's last update (all four pillars implemented and fused; three live-wired to real browser telemetry; voice authenticity has one real-data validation run — see Evaluation table below) |
-| 🧪 | **Test suite** | 66 automated tests across two `unittest discover` invocations, plus [`real_data_validation.py`](real_data_validation.py) as a standalone, non-pytest real-data check — see [How to reproduce these results](#how-to-reproduce-these-results) |
+| 🧪 | **Test suite** | 73 automated tests across two `unittest discover` invocations, plus [`real_data_validation.py`](real_data_validation.py) as a standalone, non-pytest real-data check — see [How to reproduce these results](#how-to-reproduce-these-results) |
 | ⚖️ | **License** | [MIT](LICENSE) — see [README §12](README.md#12-license) |
 | 📦 | **Repository** | [`tell-ps10-deepfake-kyc`](https://github.com/Am-berneal/tell-ps10-deepfake-kyc) |
 | ✉️ | **Primary contact** | See [Maintainers](#maintainers) below |
@@ -134,7 +134,7 @@ bias" deserves this answer, not a fabricated metric.
 | 🎙️ | Voice authenticity (shimmer gap) | Now has one real-data result (see Evaluation table above): it ships jitter only, when real IEEE research found shimmer the stronger of the two — a named upgrade, not yet built |
 | ⏱️ | Capture integrity (baseline assumption) | The flat/per-session threshold still assumes the session's own baseline window isn't already compromised at capture start |
 | 🏷️ | Capture integrity (device-label fast path) | Device-label matching is a known-weak fast path by design (see `device_check.py`) — it exists to catch lazy spoofing cheaply, not as a security boundary |
-| 🔁 | Decision fusion (repeated-offender escalation) | `decision.escalate_on_repeated_offenses` keys on device label, which is trivially changed by anyone who controls the spoofing device — stated as a limitation, not hidden |
+| 🔁 | Decision fusion (repeated-offender escalation) | `decision.escalate_on_repeated_offenses` keys on device label, which is trivially changed by anyone who controls the spoofing device — stated as a limitation, not hidden. (A separate, now-fixed bug meant sessions with *no* label at all used to share one counter across unrelated users — see [README Changelog v0.11](README.md#16-changelog) — but the underlying label-is-spoofable weakness remains) |
 | 🐳 | Deployment | The provided Dockerfile was reasoned through but never build-verified (no Docker daemon available in this build environment) — see [README §15 Troubleshooting](README.md#15-troubleshooting) |
 | 📊 | Fairness | No demographic fairness evaluation exists for any pillar — see Fairness above, stated here again because it is the limitation most likely to be asked about directly |
 
@@ -204,7 +204,7 @@ Every number in the Evaluation table above comes from a command that can
 be re-run, not a one-off figure copied in by hand:
 
 ```bash
-python -m unittest discover -v && (cd backend && python -m unittest discover -v)  # 66 tests, incl. synthetic jitter/EAR/pose/challenge cases
+python -m unittest discover -v && (cd backend && python -m unittest discover -v)  # 73 tests, incl. synthetic jitter/EAR/pose/challenge cases
 python demo.py --auto                        # seeded 4-scenario CLI walkthrough
 python real_network_probe.py                 # the 0.678ms real-but-unrelated-network figure
 python backend/benchmark_latency.py          # the 4.5ms/7.1ms latency figures

@@ -65,24 +65,52 @@ export default function LiveSession({ stream, deviceLabel }) {
       const arrivals = [];
       const video = videoRef.current;
       const start = performance.now();
+      // Bug found by tracing this function's wait condition against its
+      // two siblings below: collectFaceTelemetry and collectVoiceTelemetry
+      // both bail out after FACE_CAPTURE_MS no matter what, but this one
+      // waited purely for a frame COUNT (60) with no time limit at all. A
+      // stalled feed -- camera unplugged mid-session, tab backgrounded
+      // (browsers throttle rVFC/rAF in background tabs), or a struggling
+      // virtual camera that stops delivering frames -- would never reach
+      // 60 frames, so this Promise would never resolve, and since all
+      // three collectors run inside one Promise.all, the WHOLE session
+      // would hang on the "challenge" screen forever with no error shown.
+      // Capping this at twice the face/voice window gives a slow-but-real
+      // camera room to finish normally while still guaranteeing the
+      // session can't hang indefinitely.
+      const JITTER_CAPTURE_TIMEOUT_MS = FACE_CAPTURE_MS * 2;
 
       await new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeoutId);
+          resolve();
+        };
+        const timeoutId = setTimeout(finish, JITTER_CAPTURE_TIMEOUT_MS);
+
         function onFrame(_now, metadata) {
+          if (settled) return;
           arrivals.push(metadata.mediaTime ?? (performance.now() - start) / 1000);
           if (arrivals.length < 60 && !cancelled) {
             video.requestVideoFrameCallback(onFrame);
           } else {
-            resolve();
+            finish();
           }
         }
         if (video.requestVideoFrameCallback) {
           video.requestVideoFrameCallback(onFrame);
         } else {
           const interval = setInterval(() => {
+            if (settled) {
+              clearInterval(interval);
+              return;
+            }
             arrivals.push((performance.now() - start) / 1000);
             if (arrivals.length >= 60) {
               clearInterval(interval);
-              resolve();
+              finish();
             }
           }, 1000 / 30);
         }

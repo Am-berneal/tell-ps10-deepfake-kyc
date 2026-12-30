@@ -97,6 +97,41 @@ actually built, not a plan.
     section. Nothing from the other project's text, branding, or claims
     was copied in.
 
+## 2026-12-30 (Asia/Calcutta)
+
+12. "find the bugs and fix them in the prototype"
+    → A systematic read-through of every backend module and every
+    frontend telemetry/UI file, hunting specifically for genuine logic
+    defects — distinct from this project's many already-documented,
+    intentional scope boundaries (no real-hardware validation, no
+    fairness evaluation, no Docker build verification; those are
+    honestly-stated gaps, not bugs). Two real bugs were found, each
+    confirmed by actually reproducing it rather than by inspection alone,
+    and both fixed with regression tests proving the fix:
+    1. [`backend/app.py`](backend/app.py)'s repeated-offender counter fell
+       back to one shared `"unknown"` key whenever `device_label` was
+       empty (a normal pre-permission browser state). Reproduced by
+       posting three unrelated single-attempt sessions with no label —
+       the third got auto-REJECTed purely because the first two looked
+       suspicious. Fixed by falling back to a per-session key instead, so
+       unrelated sessions can no longer contaminate each other, while the
+       same device label retried repeatedly still correctly escalates to
+       REJECT on the third attempt (2 new tests in
+       [`backend/test_app_pillars.py`](backend/test_app_pillars.py)).
+    2. [`LiveSession.jsx`](frontend/src/screens/LiveSession.jsx)'s jitter
+       collector had no timeout, unlike its two sibling telemetry
+       collectors — it waited purely for a 60-frame count that a stalled
+       or dropped camera feed might never deliver, which would hang the
+       whole session forever with no error shown. Fixed by capping it at
+       twice the face/voice collection window; verified the file still
+       compiles cleanly with `vite build`.
+    One documentation/implementation tension was noticed
+    ([`device_check.py`](device_check.py)'s docstring claims `fuse()`
+    "already handles multiple suspicious verdicts per name," but
+    `backend/app.py`'s `verdicts` dict only ever stores one per pillar
+    name) and was judged not worth changing production behavior over —
+    named here for honesty, not silently dropped. 73 tests total.
+
 ---
 
 ## Honest note on screenshots

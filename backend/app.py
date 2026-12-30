@@ -195,7 +195,24 @@ def submit_signal(req: SignalRequest) -> SignalResponse:
     if len(req.arrival_times_s) < 2:
         raise HTTPException(status_code=400, detail="need at least 2 arrival timestamps")
 
-    device_key = (req.device_label or "").strip().lower() or "unknown"
+    device_key = (req.device_label or "").strip().lower()
+    if not device_key:
+        # Bug found by actually reproducing it, not by inspection: an empty
+        # device_label (a normal pre-permission browser state -- see
+        # device_check.py's own docstring, not evasion) used to fall back
+        # to one shared literal "unknown" key. That meant three totally
+        # unrelated sessions from three different people, none of whom had
+        # (yet) granted camera/mic permission, shared a single
+        # repeated-offender counter -- the THIRD unrelated person's session
+        # got auto-REJECTed purely because two other strangers' sessions
+        # happened to look suspicious first. Falling back to a per-session
+        # key instead means a device that never reports a label can't be
+        # tracked across its own repeat attempts (a real, narrower
+        # weakness, same spirit as the already-documented
+        # device-label-is-spoofable gap), but it can no longer contaminate
+        # an unrelated genuine user's session. See
+        # test_app_pillars.py's test_unlabeled_sessions_do_not_share_repeat_offender_state.
+        device_key = f"session:{req.session_id}"
     enabled = _SETTINGS["pillars_enabled"]
     verdicts: dict[str, PillarVerdict] = {}
     pillar_results: list[PillarResult] = []
