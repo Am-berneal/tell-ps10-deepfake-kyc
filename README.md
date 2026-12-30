@@ -45,6 +45,9 @@ feed you control — and it tells you honestly when it isn't sure.
 8. [Testing](#8-testing)
 9. [Design decisions worth knowing before you're asked](#9-design-decisions-worth-knowing-before-youre-asked)
 10. [Known limitations and roadmap](#10-known-limitations-and-roadmap)
+11. [Development](#11-development)
+12. [License](#12-license)
+13. [Acknowledgments](#13-acknowledgments)
 
 ---
 
@@ -85,112 +88,51 @@ its own certainty, not just about the subject in front of the camera.
 
 ## 2. How we got to this solution
 
-This section is the research and decision trail behind the build, kept
-here deliberately rather than only in chat history, so the reasoning is
-inspectable alongside the code.
+The research and decision trail behind the build, kept here deliberately
+rather than only in chat history, so the reasoning is inspectable
+alongside the code — condensed to the essentials:
 
-**1. Scoping against a real time budget.** With a few days available, not
-weeks, the question was what the smallest version of PS-10 could be while
-still being genuinely useful on its own — rather than a thin slice of all
-four pillars that doesn't prove anything. The decision: implement one
-pillar (capture integrity) for real, end-to-end, and stub the other three
-behind the same decision-API contract PS-10 asks for, so the system is
-honest about coverage instead of hiding it.
-
-**2. A feasibility audit before committing.** Before writing detection
-code, we checked whether the build actually had what it needed: no
-customer data or external API access is required for an MVP; the only
-hardware dependency is a webcam and a virtual-camera tool (OBS) for demo
-purposes; and licensing was checked module-by-module (aiortc, aioice,
-pylibsrtp are BSD-3-Clause; PyAV's default wheel is GPL-3, with an
-LGPL-only fork available if that matters for distribution).
-
-**3. A fallback decided in advance, not mid-build.** Concrete trigger
-conditions were set for "this angle doesn't work": a half-day hardware
-test comparing real-webcam vs. real-OBS jitter. A fallback pillar
-([AASIST/AASIST-L](https://github.com/clovaai/aasist), a pretrained,
-MIT-licensed voice anti-spoofing model requiring no training — see the
-[original paper](https://arxiv.org/abs/2110.01200)) was identified and
-verified runnable *before* it was needed, not after something failed.
-
-**4. Build the smallest slice first, with a test proving it.** The first
-working code was a single jitter classifier reusing [aiortc](https://github.com/aiortc/aiortc)'s own real
-`StreamStatistics` implementation (not a reimplementation of
-[RFC 3550](https://www.rfc-editor.org/rfc/rfc3550#appendix-A.8)),
-proven by actually running it: a synthetic natural-camera pattern (1.767ms
-jitter) separated from a synthetic virtual-camera pattern (0.167ms) by
-roughly 10x, reproduced across 5 random seeds.
-
-**5. Stress-testing our own design found two real bugs** before anyone
-else could: a stalled or just-starting connection was being silently
-misread as a detected attack (worse than a crash for a KYC system — a
-flaky connection would have falsely flagged a genuine user as fraudulent);
-and a missing/unimplemented pillar was forcing every session to escalate
-regardless of actual signal. Both are fixed and covered by regression
-tests ([see §9](#9-design-decisions-worth-knowing-before-youre-asked)).
-
-**6. Checking for existing solutions before claiming anything new.**
-Rather than assume capture-integrity-via-timing was original, we searched
-for prior art and found real overlap: a research paper
-([arXiv:2512.10653](https://arxiv.org/abs/2512.10653), "Virtual camera
-detection: Catching video injection attacks in remote biometric systems")
-proposing a near-identical session-metadata hypothesis, a
-[W3C WebAuthn proposal for camera attestation](https://github.com/w3c/webauthn/issues/1580)
-that was explicitly closed by the working group in 2021, existing patents
-on RTP jitter estimation generally, and commercial eKYC vendors
-([AWS Rekognition Face Liveness](https://docs.aws.amazon.com/rekognition/latest/dg/face-liveness-requirements.html),
-[GBG](https://www.gbgplc.com/en/products/id-verification/gbg-score/), id-pal)
-who already document related design choices — including, specifically, the
-"inconclusive is not the same as failed" principle this build arrived at
-independently as a bug fix. The honest conclusion, stated plainly rather
-than glossed over: **no individual technique here is novel.** What
-differentiates this submission is narrower and still real — an open,
-runnable, tested implementation wired into an actual WebRTC packet
-pipeline and a working UI, not a paper, a declined proposal, or a patent
-claim.
-
-**7. Patching two signals' known weaknesses against each other.** AWS's
-approach to virtual cameras (ban by device-capability check — [no virtual
-camera or camera software, by requirement](https://docs.aws.amazon.com/rekognition/latest/dg/face-liveness-requirements.html))
-is cheap but defeated by renaming the device; our jitter-timing approach
-is robust to renaming but confounded by ordinary network noise. The build
-runs the cheap [device-label check](device_check.py) first and falls back
-to calibrated [jitter timing](capture_integrity.py) only when the label
-looks legitimate — a named, deliberate combination of two real prior-art
-ideas addressing each other's documented weakness, rather than a claim of
-inventing either one.
-
-**8. Deciding against a blockchain, for a stated reason.** A tamper-evident
-audit trail was wanted, but a full blockchain was considered and rejected
-in favor of a simpler [hash-chained log](backend/audit_log.py) — see
-[§9](#9-design-decisions-worth-knowing-before-youre-asked) for the
-reasoning, which was worked out *before* building the audit feature, not
-retrofitted as an excuse afterward.
-
-**9. Closing the gaps a second honesty pass actually found.** Rather than
-add features for the sake of a longer list, a second pass specifically
-asked "what does the problem statement or our own name ('real-time')
-commit us to that we haven't actually checked?" Two real gaps turned up:
-the project is named for a real-time claim that had never been measured,
-and PS-10 explicitly asks for a fairness report and model card that didn't
-exist. Both are now addressed directly rather than left as assumptions —
-see [§8](#8-testing) for the measured latency numbers and
-[`MODEL_CARD.md`](MODEL_CARD.md) for the fairness report. A third gap,
-found while fixing an unrelated unused import, turned out to be a real
-omission: `session_binding.bind_session()` was imported but never
-actually called, meaning the "session binding" indicator shown in the UI
-had no cryptographic primitive behind it. It's now computed for real on
-every session ([§9](#9-design-decisions-worth-knowing-before-youre-asked)
-below has the honest caveat about what it does and doesn't prove). A
-fourth addition closes a real attack this project hadn't considered until
-asked directly to look for more: a single-attempt jitter check has no
-memory, so an adversary can simply retry until one attempt lands under
-the threshold by chance. [`decision.escalate_on_repeated_offenses()`](decision.py)
-gives the fusion layer memory
-across attempts from the same device, upgrading a repeated ESCALATE to
-REJECT — proven with a live demonstration (two ESCALATEs from the same
-device label, then a REJECT on the third attempt, each verified against
-the actual HTTP API, not asserted).
+- **Scoped against a real time budget**: build one pillar (capture
+  integrity) for real end-to-end rather than a thin, unprovable slice of
+  all four — the other three stubbed honestly behind the same
+  decision-API contract PS-10 asks for.
+- **Feasibility checked up front**: no customer data/external API needed;
+  only hardware dependency is a webcam + OBS for the demo; licenses
+  audited module-by-module (aiortc/aioice/pylibsrtp are BSD-3-Clause;
+  PyAV's default wheel is GPL-3, with an LGPL-only fork available).
+- **A fallback decided before it was needed**: [AASIST/AASIST-L](https://github.com/clovaai/aasist)
+  (MIT-licensed, pretrained, no training required — [paper](https://arxiv.org/abs/2110.01200))
+  was identified and verified runnable as the voice-pillar fallback in advance, not after something failed.
+- **Smallest slice first, proven by running it**: reused [aiortc](https://github.com/aiortc/aiortc)'s
+  real `StreamStatistics` ([RFC 3550](https://www.rfc-editor.org/rfc/rfc3550#appendix-A.8))
+  rather than reimplementing jitter math — a synthetic natural-camera
+  pattern (1.767ms) separated from a synthetic OBS pattern (0.167ms) by
+  ~10x, reproduced across 5 seeds.
+- **Stress-testing our own design found two real bugs** before anyone
+  else could: a stalled connection silently misread as an attack, and a
+  missing pillar forcing every session to escalate regardless of signal —
+  both fixed, both regression-tested ([§9](#9-design-decisions-worth-knowing-before-youre-asked)).
+- **Prior-art check, stated plainly**: real overlap exists — a research
+  paper ([arXiv:2512.10653](https://arxiv.org/abs/2512.10653)), a
+  [W3C WebAuthn camera-attestation proposal](https://github.com/w3c/webauthn/issues/1580)
+  closed by its working group in 2021, and commercial vendors
+  ([AWS](https://docs.aws.amazon.com/rekognition/latest/dg/face-liveness-requirements.html),
+  [GBG](https://www.gbgplc.com/en/products/id-verification/gbg-score/)).
+  **No individual technique here is novel** — what's real is a tested,
+  running implementation, not a paper or patent claim.
+- **Two known-weak signals patched against each other**: the cheap
+  [device-label check](device_check.py) runs first, calibrated
+  [jitter timing](capture_integrity.py) covers its blind spot (renamed
+  devices) — a named combination, not a claim of inventing either half.
+- **Blockchain considered and rejected** for the audit trail in favor of
+  a simpler [hash-chained log](backend/audit_log.py) — reasoning in
+  [§9](#9-design-decisions-worth-knowing-before-youre-asked).
+- **A second honesty pass closed real gaps**: the "real-time" claim had
+  never been measured (now benchmarked, [§8](#8-testing)); the fairness
+  report PS-10 requires didn't exist (now [`MODEL_CARD.md`](MODEL_CARD.md));
+  `bind_session()` was imported but never called (now wired for real);
+  and repeated retries had no memory ([`decision.escalate_on_repeated_offenses()`](decision.py)
+  now upgrades a repeated ESCALATE to REJECT, proven live against the real API).
 
 ---
 
@@ -684,3 +626,116 @@ substitution, not a secret downgrade.
 | 🐳 | [`backend/Dockerfile`](backend/Dockerfile) is written but not build-verified | No Docker daemon available in this build environment | Anyone with Docker can confirm with `docker build -f backend/Dockerfile -t tell-backend .` — genuinely a two-minute check, just not one this environment could run |
 | ⏱️ | Latency benchmark excludes real network sockets, concurrent load, and the ~2s camera-side frame-collection window | Those need real infrastructure/hardware this environment doesn't have | Re-run [`benchmark_latency.py`](backend/benchmark_latency.py)'s approach against a deployed instance under load, and measure the frame-collection window on real camera hardware alongside the still-pending webcam-vs-OBS check above |
 | 📊 | Fairness report ([`MODEL_CARD.md`](MODEL_CARD.md)) states a structural "no demographic signal" argument, not a tested one | No consented, demographically diverse capture dataset exists for this prototype | Build or obtain one before any production claim about disparate impact |
+
+---
+
+## 11. Development
+
+**Setup** is covered in [§6 Quickstart](#6-quickstart) — this section is
+about working *on* the codebase, not just running it.
+
+**Before you change anything:**
+
+```bash
+python -m unittest discover -v && (cd backend && python -m unittest discover -v)  # 63 tests
+python -m pyflakes .                                                             # static checks
+cd frontend && npm run build                                                      # confirms it compiles
+```
+
+[`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs all
+three on every push, across Python 3.11–3.13 — the same thing to expect
+locally before committing.
+
+**Conventions this codebase follows, worth matching:**
+
+- **One file per pillar**, each with the same shape: a `classify_*()`
+  function with the real decision math, a `to_pillar_verdict()` bridge
+  into [`decision.PillarVerdict`](decision.py), and `synthetic_*()`
+  generators for tests/demo data — see
+  [`face_liveness.py`](face_liveness.py) as the reference shape.
+- **Honesty tiering in docstrings.** Every module states plainly, at the
+  top, what's real vs. synthetic vs. unverified (✅/🚧/⚠️ in the tables
+  throughout this README follow the same convention) — a new module
+  should do the same rather than implying more certainty than exists.
+- **No undocumented thresholds.** Every magic number (`EAR_BLINK_THRESHOLD`,
+  `JITTER_SUSPICIOUS_BELOW_PERCENT`, `MIN_COMPLIANCE_DEGREES`, …) is a
+  named module-level constant with a comment citing where it came from.
+
+**Adding a fifth pillar, end to end:**
+
+1. Write `your_pillar.py` following the shape above, with its own unit tests.
+2. Register it in [`backend/app.py`](backend/app.py): add its field to `SignalRequest`, call it inside `/session/signal`, and add it to `pillars_enabled`.
+3. Add it to the status tables in [§3](#3-what-ps-10-asks-for-and-what-this-build-actually-does) and the roadmap in [§10](#10-known-limitations-and-roadmap) if it's not fully live-wired yet.
+4. If it needs live browser telemetry, add the extraction to `frontend/src/lib/` (see [`ear.js`](frontend/src/lib/ear.js) for the pattern) and wire it into [`LiveSession.jsx`](frontend/src/screens/LiveSession.jsx) + [`api.js`](frontend/src/api.js).
+
+This is a single-maintainer hackathon submission, so there's no formal
+PR/branch policy — commit directly to `main`, but keep the test suite
+green and the honesty tiering intact; that discipline is the actual
+point of the project.
+
+---
+
+## 12. License
+
+This project is licensed under the **[MIT License](LICENSE)** — one of
+the most permissive open-source licenses available. In plain terms,
+anyone may:
+
+- ✅ **use** this code commercially or privately,
+- ✅ **copy, modify, and merge** it into other projects,
+- ✅ **distribute** copies or modified versions,
+- ✅ **sublicense** it (include it in something with different license terms),
+
+**on the one condition** that the original copyright notice and the
+license text are kept in any copy or substantial portion of the
+software — see the full text in [`LICENSE`](LICENSE). The software is
+provided **"as is," with no warranty** of any kind; the authors aren't
+liable for how it's used (standard MIT language, not specific to this
+project).
+
+Copyright (c) 2026 Tell project contributors (CSIC 2.0, PS-10
+submission).
+
+**Why MIT, specifically:** PS-10 is a public hackathon submission meant
+to be inspected, reused, and built on — by judges, by MeitY/ISEA/C-DAC/DSCI,
+and by anyone else who wants to take the approach further. MIT imposes
+the least friction on that while still requiring attribution, which
+matters for a project whose whole design philosophy ([§2](#2-how-we-got-to-this-solution),
+[§9](#9-design-decisions-worth-knowing-before-youre-asked)) is being
+upfront about what's original and what's prior art.
+
+**Third-party licenses used by this project**, checked module-by-module
+(first done in [§2](#2-how-we-got-to-this-solution) point 2, restated
+here for one place to check):
+
+| Dependency | License | Note |
+|---|---|---|
+| [aiortc](https://github.com/aiortc/aiortc) / aioice / pylibsrtp | BSD-3-Clause | Real RTP jitter stats ([capture_integrity.py](capture_integrity.py)) |
+| [MediaPipe](https://ai.google.dev/edge/mediapipe) (`@mediapipe/tasks-vision`) | Apache-2.0 | In-browser face landmarks ([faceLandmarker.js](frontend/src/lib/faceLandmarker.js)) |
+| [AASIST](https://github.com/clovaai/aasist) | MIT | Named as the recommended upgrade path for voice authenticity, not shipped (see [§9](#9-design-decisions-worth-knowing-before-youre-asked)) |
+| FastAPI, React, Vite, Tailwind CSS, Framer Motion, Three.js | MIT | Application framework/UI layer |
+| PyAV (if installed via the default wheel) | GPL-3.0 | Not a direct dependency of this project; flagged in [§2](#2-how-we-got-to-this-solution) because it surfaced during the licensing audit — an LGPL-only build exists if it matters for your distribution |
+
+None of the above is modified or redistributed as source in this repo —
+they're used as installed dependencies, which is within MIT's (and the
+above licenses') terms either way.
+
+---
+
+## 13. Acknowledgments
+
+This build stands on real, citable prior work rather than claiming
+anything in isolation — consolidated here in one place rather than only
+inline:
+
+- **Soukupová & Čech, "Real-Time Eye Blink Detection using Facial
+  Landmarks" (2016)** — the Eye-Aspect-Ratio formula behind
+  [`face_liveness.py`](face_liveness.py) and [`ear.js`](frontend/src/lib/ear.js). [Paper](https://vision.fe.uni-lj.si/cvww2016/proceedings/papers/05.pdf).
+- **Praat's "jitter (local)" measure** — the clinical voice-analysis
+  technique behind [`voice_authenticity.py`](voice_authenticity.py). [Docs](https://www.fon.hum.uva.nl/praat/manual/PointProcess__Get_jitter__local____.html).
+- **[AASIST / AASIST-L](https://github.com/clovaai/aasist)** (Jung et al.) — named as the recommended production upgrade path for voice anti-spoofing. [Paper](https://arxiv.org/abs/2110.01200).
+- **[aiortc](https://github.com/aiortc/aiortc)** — real RTP `StreamStatistics` reused rather than reimplemented, per [RFC 3550](https://www.rfc-editor.org/rfc/rfc3550#appendix-A.8).
+- **[MediaPipe FaceLandmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)** (Google) — real in-browser face landmarks and head-pose estimation.
+- **Prior art reviewed honestly**, not just cited for decoration: [arXiv:2512.10653](https://arxiv.org/abs/2512.10653), the [W3C WebAuthn camera-attestation issue](https://github.com/w3c/webauthn/issues/1580), [AWS Rekognition Face Liveness](https://docs.aws.amazon.com/rekognition/latest/dg/face-liveness-requirements.html), and [GBG Identity Score](https://www.gbgplc.com/en/products/id-verification/gbg-score/) — see [§2](#2-how-we-got-to-this-solution) for what each contributed to this project's own design decisions.
+- **UI starting point**: the frontend layout and Tailwind tokens were ported from a Stitch design export, then wired to the real backend described throughout this README.
+- **Cyber Security Innovation Challenge 2.0** (MeitY / ISEA / C-DAC / DSCI) — for PS-10, the problem statement this entire project answers ([§1](#1-hackathon-and-problem-statement)).
