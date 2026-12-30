@@ -18,8 +18,15 @@ async function getJSON(path) {
 
 export const api = {
   startSession: () => postJSON("/session/start", {}),
-  submitSignal: (session_id, device_label, arrival_times_s) =>
-    postJSON("/session/signal", { session_id, device_label, arrival_times_s }),
+  submitSignal: (session_id, device_label, arrival_times_s, telemetry = {}) =>
+    postJSON("/session/signal", {
+      session_id,
+      device_label,
+      arrival_times_s,
+      ear_series: telemetry.ear_series ?? null,
+      f0_contour: telemetry.f0_contour ?? null,
+      pose_series: telemetry.pose_series ?? null,
+    }),
   verifyAudit: () => getJSON("/audit/verify"),
   auditLog: () => getJSON("/audit/log"),
   getSettings: () => getJSON("/settings"),

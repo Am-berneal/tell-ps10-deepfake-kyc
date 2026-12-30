@@ -4,26 +4,53 @@ import { useNavigate } from "react-router-dom";
 import SignalRing from "../three/SignalRing.jsx";
 import { api } from "../api.js";
 import ConnectionLost from "./ConnectionLost.jsx";
+import { loadFaceLandmarker, detectFrame } from "../lib/faceLandmarker.js";
+import { computeEAR } from "../lib/ear.js";
+import { yawPitchFromMatrix } from "../lib/pose.js";
+import { trackPitch } from "../lib/pitchTracker.js";
 
+const CHALLENGE_LABELS = {
+  look_left: "Look left",
+  look_right: "Look right",
+  look_up: "Look up",
+  look_down: "Look down",
+};
+
+// How long the face-landmark / pose-tracking window runs. Longer than the
+// backend's bare minimums (30 EAR frames, 10 pose frames) on purpose: a
+// live human blinks roughly every 2-10 seconds, and a too-short window
+// risks a false "no blink observed" on a genuine user who simply hadn't
+// blinked yet. This is a real, named trade-off (README §10), not a solved
+// problem -- a longer window reduces false positives but makes the demo
+// slower.
+const FACE_CAPTURE_MS = 4000;
 
 /**
- * The main input screen. Unlike the Stitch export (a static screenshot in
- * the camera frame), this is a real getUserMedia feed, and the three
- * signal chips reflect a real round trip to the FastAPI backend, which
- * runs the actual tested capture_integrity / device_check / decision
- * modules -- not placeholder copy.
+ * The main input screen. Collects four real signals from the live
+ * getUserMedia stream -- frame-arrival timestamps (capture integrity),
+ * an EAR series and a head-pose series from MediaPipe FaceLandmarker
+ * (face liveness + challenge-response), and a pitch contour via Web Audio
+ * autocorrelation (voice authenticity) -- and defers entirely to the same
+ * backend pipeline the test suite already exercises. No decision logic
+ * lives in this file.
  */
 export default function LiveSession({ stream, deviceLabel }) {
   const videoRef = useRef(null);
   const navigate = useNavigate();
-  const [phase, setPhase] = useState("checking"); // checking | done
+  const [phase, setPhase] = useState("checking"); // checking | challenge | done
   const [sessionId, setSessionId] = useState(null);
+  const [challenge, setChallenge] = useState(null);
   const [connectionLost, setConnectionLost] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [lastKnown, setLastKnown] = useState(null); // {result, updatedAt} -- survives a real connection drop
   const [arrivalsCache, setArrivalsCache] = useState(null);
+  const [telemetryCache, setTelemetryCache] = useState(null);
   const [deviceLabelCache, setDeviceLabelCache] = useState(deviceLabel);
   const [bindingTag, setBindingTag] = useState(null);
+  const [signalStatus, setSignalStatus] = useState({
+    face: "pending", // pending | running | ok | unavailable
+    voice: "pending",
+  });
 
   useEffect(() => {
     if (!stream) {
@@ -34,24 +61,14 @@ export default function LiveSession({ stream, deviceLabel }) {
 
     let cancelled = false;
 
-    async function run() {
-      const { session_id, binding_tag } = await api.startSession();
-      if (cancelled) return;
-      setSessionId(session_id);
-      setBindingTag(binding_tag);
-
-      // Collect ~60 real frame-arrival timestamps from the live video
-      // element via requestVideoFrameCallback where available, falling
-      // back to a timer. These are genuine capture timestamps from the
-      // connected camera, not synthetic data — the synthetic data lives
-      // only in the test suite.
+    async function collectJitter() {
       const arrivals = [];
       const video = videoRef.current;
       const start = performance.now();
 
       await new Promise((resolve) => {
         function onFrame(_now, metadata) {
-          arrivals.push((metadata.mediaTime ?? (performance.now() - start) / 1000));
+          arrivals.push(metadata.mediaTime ?? (performance.now() - start) / 1000);
           if (arrivals.length < 60 && !cancelled) {
             video.requestVideoFrameCallback(onFrame);
           } else {
@@ -70,13 +87,88 @@ export default function LiveSession({ stream, deviceLabel }) {
           }, 1000 / 30);
         }
       });
+      return arrivals;
+    }
 
+    async function collectFaceTelemetry() {
+      try {
+        const landmarker = await loadFaceLandmarker();
+        if (cancelled) return { ear_series: [], pose_series: [] };
+
+        const video = videoRef.current;
+        const earSeries = [];
+        const poseSeries = [];
+        const start = performance.now();
+
+        await new Promise((resolve) => {
+          function tick() {
+            if (cancelled || performance.now() - start >= FACE_CAPTURE_MS) {
+              resolve();
+              return;
+            }
+            const detected = detectFrame(landmarker, video, performance.now());
+            if (detected) {
+              earSeries.push(computeEAR(detected.landmarks));
+              if (detected.matrix) {
+                const { yaw_deg, pitch_deg } = yawPitchFromMatrix(detected.matrix);
+                poseSeries.push([yaw_deg, pitch_deg]);
+              }
+            }
+            requestAnimationFrame(tick);
+          }
+          tick();
+        });
+
+        return { ear_series: earSeries, pose_series: poseSeries };
+      } catch (e) {
+        // MediaPipe failed to load (offline, blocked CDN, unsupported
+        // browser) -- this pillar simply has no telemetry this request,
+        // same as if the client were older and didn't send it at all.
+        return { ear_series: [], pose_series: [] };
+      }
+    }
+
+    async function collectVoiceTelemetry() {
+      try {
+        const contour = await trackPitch(stream, { durationMs: FACE_CAPTURE_MS });
+        return cancelled ? [] : contour;
+      } catch (e) {
+        return [];
+      }
+    }
+
+    async function run() {
+      const { session_id, binding_tag, challenge: issuedChallenge } = await api.startSession();
       if (cancelled) return;
+      setSessionId(session_id);
+      setBindingTag(binding_tag);
+      setChallenge(issuedChallenge);
+      setPhase("challenge");
+      setSignalStatus({ face: "running", voice: "running" });
+
+      const [arrivals, faceTelemetry, f0_contour] = await Promise.all([
+        collectJitter(),
+        collectFaceTelemetry(),
+        collectVoiceTelemetry(),
+      ]);
+      if (cancelled) return;
+
+      const telemetry = {
+        ear_series: faceTelemetry.ear_series.length ? faceTelemetry.ear_series : null,
+        pose_series: faceTelemetry.pose_series.length ? faceTelemetry.pose_series : null,
+        f0_contour: f0_contour.length ? f0_contour : null,
+      };
+
       setArrivalsCache(arrivals);
+      setTelemetryCache(telemetry);
       setDeviceLabelCache(deviceLabel);
+      setSignalStatus({
+        face: faceTelemetry.ear_series.length ? "ok" : "unavailable",
+        voice: f0_contour.length ? "ok" : "unavailable",
+      });
 
       try {
-        const result = await api.submitSignal(session_id, deviceLabel, arrivals);
+        const result = await api.submitSignal(session_id, deviceLabel, arrivals, telemetry);
         if (cancelled) return;
         setLastKnown({ result, updatedAt: Date.now() });
         setPhase("done");
@@ -100,7 +192,7 @@ export default function LiveSession({ stream, deviceLabel }) {
     if (!sessionId || !arrivalsCache) return;
     setRetrying(true);
     try {
-      const result = await api.submitSignal(sessionId, deviceLabelCache, arrivalsCache);
+      const result = await api.submitSignal(sessionId, deviceLabelCache, arrivalsCache, telemetryCache ?? {});
       setLastKnown({ result, updatedAt: Date.now() });
       setConnectionLost(false);
       navigate("/result", { state: { result, sessionId } });
@@ -137,6 +229,16 @@ export default function LiveSession({ stream, deviceLabel }) {
           />
           <div className="relative w-full aspect-video rounded-md overflow-hidden bg-surface-container border border-primary/60">
             <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+
+            {phase === "challenge" && challenge && (
+              <motion.div
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="absolute top-3 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full bg-black/70 backdrop-blur text-white text-sm font-semibold tracking-wide"
+              >
+                {CHALLENGE_LABELS[challenge] ?? challenge}
+              </motion.div>
+            )}
           </div>
         </div>
 
@@ -156,6 +258,30 @@ export default function LiveSession({ stream, deviceLabel }) {
                 phase === "done"
                   ? "Jitter: evaluated"
                   : "Jitter: collecting live frame timestamps…",
+            },
+            {
+              key: "face",
+              icon: "visibility",
+              text:
+                signalStatus.face === "ok"
+                  ? "Face liveness + challenge: captured"
+                  : signalStatus.face === "unavailable"
+                  ? "Face liveness + challenge: no face detected this session"
+                  : signalStatus.face === "running"
+                  ? "Face liveness + challenge: tracking…"
+                  : "Face liveness + challenge: starting…",
+            },
+            {
+              key: "voice",
+              icon: "graphic_eq",
+              text:
+                signalStatus.voice === "ok"
+                  ? "Voice authenticity: captured"
+                  : signalStatus.voice === "unavailable"
+                  ? "Voice authenticity: no mic signal this session"
+                  : signalStatus.voice === "running"
+                  ? "Voice authenticity: listening…"
+                  : "Voice authenticity: starting…",
             },
             {
               key: "binding",
@@ -189,7 +315,11 @@ export default function LiveSession({ stream, deviceLabel }) {
               progress_activity
             </span>
             <h2 className="text-base font-medium">
-              {phase === "checking" ? "Checking capture integrity…" : "Decision ready."}
+              {phase === "checking"
+                ? "Checking capture integrity…"
+                : phase === "challenge"
+                ? `Follow the prompt on screen${challenge ? ` — ${CHALLENGE_LABELS[challenge] ?? challenge}` : ""}…`
+                : "Decision ready."}
             </h2>
           </motion.div>
         </AnimatePresence>

@@ -24,10 +24,19 @@ export default function ConnectCamera({ onConnected }) {
   const labelHint = selectedDevice ? checkDeviceLabelClientSide(selectedDevice.label) : null;
 
   async function handleStart() {
+    const videoConstraint = selected ? { deviceId: { exact: selected } } : true;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: selected ? { deviceId: { exact: selected } } : true,
-      });
+      let stream;
+      try {
+        // Audio is needed for the voice_authenticity pillar's live pitch
+        // tracking. If the mic is denied or unavailable, fall back to
+        // video-only below -- the session still runs, that one pillar
+        // just has no telemetry this request (see backend/app.py's
+        // honest "pillar_enabled_no_telemetry" distinction, not a crash).
+        stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: true });
+      } catch (audioErr) {
+        stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint });
+      }
       onConnected(stream, selectedDevice?.label || "");
       navigate("/live");
     } catch (e) {

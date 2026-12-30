@@ -9,19 +9,22 @@ const PILLAR_LABELS = {
   challenge_response: "Challenge-Response",
 };
 
-// All four pillars are real, tested backend implementations now (see
-// backend/README §3/§5) -- none are a stub. The honest gap left is that
-// this browser UI only collects live telemetry for capture_integrity
-// today (RTP-style arrival timestamps via requestVideoFrameCallback).
-// The other three run for real the moment a client supplies their
-// telemetry (an EAR series, an f0 contour, a pose series) -- this UI
-// just doesn't capture that from a live camera/mic yet. That's a known,
-// stated roadmap item, not a missing feature in the decision logic.
+// All four pillars are real, tested backend implementations (see
+// backend/README §3/§5), and as of this build the live session screen
+// (frontend/src/screens/LiveSession.jsx) feeds all four from the actual
+// camera/mic: MediaPipe FaceLandmarker for the EAR series and head-pose
+// series, and a Web Audio autocorrelation tracker for the pitch contour
+// -- not just capture_integrity's frame-arrival timestamps as before.
+// The remaining honest gap: none of this has been run against a real
+// face/voice in this build environment (no camera or mic here), so the
+// pose axis-sign convention and EAR/jitter thresholds are unverified
+// against real hardware (see README §10 and frontend/src/lib/pose.js's
+// own calibration note) -- the decision logic itself is not in question.
 const PILLAR_LIVE_CAPTURE_NOTE = {
   capture_integrity: null,
-  face_liveness: "Backend logic is real (eye-blink timing). This UI doesn't extract live face-landmark data from the camera yet, so toggling this on won't change what the demo session sends.",
-  voice_authenticity: "Backend logic is real (pitch-period jitter). This UI doesn't extract a live pitch contour from the mic yet, so toggling this on won't change what the demo session sends.",
-  challenge_response: "Backend logic is real (server-issued look-direction challenge + pose compliance). This UI doesn't extract live head-pose data yet, so toggling this on won't change what the demo session sends.",
+  face_liveness: "Backend logic is real (eye-blink timing). The live session now extracts a real EAR series from MediaPipe face landmarks; thresholds haven't been verified against a real camera yet.",
+  voice_authenticity: "Backend logic is real (pitch-period jitter). The live session now extracts a real pitch contour from the mic via Web Audio autocorrelation; thresholds haven't been verified against real speech yet.",
+  challenge_response: "Backend logic is real (server-issued look-direction challenge + pose compliance). The live session now extracts real yaw/pitch from MediaPipe's head-pose matrix; the left/right, up/down sign convention hasn't been verified against a real camera yet.",
 };
 
 export default function Settings() {

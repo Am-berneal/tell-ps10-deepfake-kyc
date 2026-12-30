@@ -11,7 +11,7 @@ feed you control — and it tells you honestly when it isn't sure.
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/frontend-React%2018-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Tests](https://img.shields.io/badge/tests-53%2F53%20passing-brightgreen?logo=pytest&logoColor=white)](#8-testing)
+[![Tests](https://img.shields.io/badge/tests-63%2F63%20passing-brightgreen?logo=pytest&logoColor=white)](#8-testing)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Status](https://img.shields.io/badge/status-hackathon%20prototype-orange)](#10-known-limitations-and-roadmap)
 
@@ -20,9 +20,9 @@ feed you control — and it tells you honestly when it isn't sure.
 | | Pillar | Core signal | Status |
 |---|---|---|---|
 | 🎥 | **[Capture integrity](capture_integrity.py)** | RTP packet-arrival jitter ([RFC 3550](https://www.rfc-editor.org/rfc/rfc3550#appendix-A.8)) + [device-label check](device_check.py) | ✅ Real, live-wired end-to-end |
-| 👁️ | **[Face liveness](face_liveness.py)** | Eye-blink timing ([Eye Aspect Ratio](https://vision.fe.uni-lj.si/cvww2016/proceedings/papers/05.pdf)) | ✅ Real backend, 🚧 [no live browser capture yet](#10-known-limitations-and-roadmap) |
-| 🎙️ | **[Voice authenticity](voice_authenticity.py)** | [Pitch-period jitter](https://www.fon.hum.uva.nl/praat/manual/PointProcess__Get_jitter__local____.html) | ✅ Real backend, 🚧 [no live browser capture yet](#10-known-limitations-and-roadmap) |
-| 🙋 | **[Challenge-response](challenge_response.py)** | Server-issued look-direction + pose compliance | ✅ Real backend, 🚧 [no live browser capture yet](#10-known-limitations-and-roadmap) |
+| 👁️ | **[Face liveness](face_liveness.py)** | Eye-blink timing ([Eye Aspect Ratio](https://vision.fe.uni-lj.si/cvww2016/proceedings/papers/05.pdf)) | ✅ Real, live-wired via [MediaPipe FaceLandmarker](#10-known-limitations-and-roadmap) in the browser |
+| 🎙️ | **[Voice authenticity](voice_authenticity.py)** | [Pitch-period jitter](https://www.fon.hum.uva.nl/praat/manual/PointProcess__Get_jitter__local____.html) | ✅ Real, live-wired via a [Web Audio pitch tracker](#10-known-limitations-and-roadmap) in the browser |
+| 🙋 | **[Challenge-response](challenge_response.py)** | Server-issued look-direction + pose compliance | ✅ Real, live-wired via [live head-pose tracking](#10-known-limitations-and-roadmap) in the browser |
 
 | | Design pillar | What it buys |
 |---|---|---|
@@ -202,21 +202,26 @@ decision with audit reason codes, a fairness report, and a model card.
 
 This build implements **all four pillars** for real, against the same
 fusion layer and decision-API contract — not stubs behind a shared
-interface. What's still genuinely incomplete, stated plainly rather than
-glossed over: three of the four pillars have no live *browser-side*
-telemetry capture yet (no in-browser face-landmark, head-pose, or
-pitch-tracking extraction), so today's demo UI only feeds capture
-integrity with real live data. The other three run for real the instant
-a client sends their telemetry — see the honesty note right after this
+interface — and, as of this update, all four are also fed by **real
+browser-side telemetry**: [`LiveSession.jsx`](frontend/src/screens/LiveSession.jsx)
+runs [MediaPipe FaceLandmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)
+in-browser for the EAR series and head-pose series, and a dependency-free
+[Web Audio autocorrelation pitch tracker](frontend/src/lib/pitchTracker.js)
+for the pitch contour — not just capture integrity's frame-arrival
+timestamps as before. What's still genuinely incomplete, stated plainly
+rather than glossed over: none of that live extraction has been run
+against a real face or voice in this build environment (no camera or mic
+here), so the EAR/jitter thresholds and the pose axis-sign convention are
+unverified against real hardware — see the honesty note right after this
 table, and [§10](#10-known-limitations-and-roadmap).
 
 | | Component | What it does | Status |
 |---|---|---|---|
 | 🎥 | `capture_integrity.py` | RTP arrival-time jitter via aiortc's real `StreamStatistics` (RFC 3550), with a per-session calibrated threshold | ✅ Built, tested, live-wired in the UI |
 | 🏷️ | `device_check.py` | Fast-path match against known virtual-camera device labels | ✅ Built, tested, live-wired in the UI |
-| 👁️ | `face_liveness.py` | Eye-Aspect-Ratio blink detection (Soukupová & Čech, 2016), operating on an EAR time series | ✅ Built, tested — 🚧 **not yet fed by live browser telemetry** |
-| 🎙️ | `voice_authenticity.py` | Relative pitch-period jitter (the standard clinical "jitter (local)" measure), operating on an f0 contour | ✅ Built, tested — 🚧 **not yet fed by live browser telemetry**; see [§9](#9-design-decisions-worth-knowing-before-youre-asked) for why a full AASIST/deep-model path was attempted and abandoned in favor of this |
-| 🙋 | `challenge_response.py` | Server-issued random look-direction challenge, verified against signed head-pose motion in the requested direction only | ✅ Built, tested, server issues the challenge (not the client) — 🚧 **not yet fed by live browser telemetry** |
+| 👁️ | `face_liveness.py` | Eye-Aspect-Ratio blink detection (Soukupová & Čech, 2016), operating on an EAR time series | ✅ Built, tested, live-wired via [MediaPipe FaceLandmarker](frontend/src/lib/faceLandmarker.js) + [EAR extraction](frontend/src/lib/ear.js) in the browser — ⚠️ **not verified against a real face** (see [§10](#10-known-limitations-and-roadmap)) |
+| 🎙️ | `voice_authenticity.py` | Relative pitch-period jitter (the standard clinical "jitter (local)" measure), operating on an f0 contour | ✅ Built, tested, live-wired via a [Web Audio autocorrelation pitch tracker](frontend/src/lib/pitchTracker.js) in the browser — ⚠️ **not verified against a real voice**; see [§9](#9-design-decisions-worth-knowing-before-youre-asked) for why a full AASIST/deep-model path was attempted and abandoned in favor of this |
+| 🙋 | `challenge_response.py` | Server-issued random look-direction challenge, verified against signed head-pose motion in the requested direction only | ✅ Built, tested, server issues the challenge (not the client), live-wired via [head-pose extraction](frontend/src/lib/pose.js) in the browser — ⚠️ **axis-sign convention not verified against a real camera** |
 | 🔐 | [`session_binding.py`](session_binding.py) | Nonce issue / HMAC bind / verify primitive | ✅ Built, tested |
 | ⚖️ | [`decision.py`](decision.py) | Fuses all four pillar verdicts into ALLOW / ESCALATE / REJECT with reason codes; also defends against an adaptive adversary across repeated attempts | ✅ Built, tested |
 | 🖥️ | [`demo.py`](demo.py) | Seeded 4-scenario CLI demo covering the full outcome range in under a second | ✅ Built, tested |
@@ -227,7 +232,7 @@ table, and [§10](#10-known-limitations-and-roadmap).
 | ⚙️ | [`.github/workflows/tests.yml`](.github/workflows/tests.yml) | CI running the full test suite + frontend build on every push | 📝 Written |
 | 🐳 | [`backend/Dockerfile`](backend/Dockerfile) | Containerizes the backend | 📝 Written, ⚠️ **not build-verified** — no Docker daemon in this environment (see [§10](#10-known-limitations-and-roadmap)) |
 | 🎨 | `frontend/` | React + Tailwind + Framer Motion + Three.js UI, ported from the Stitch design export | ✅ Built, compiles clean |
-| ↳ | Live Session screen | Real `getUserMedia` camera feed, real frame timestamps, real backend round trip | ✅ Built |
+| ↳ | Live Session screen | Real `getUserMedia` camera + mic feed, real frame timestamps, real in-browser face-landmark/pose/pitch extraction, real backend round trip | ✅ Built |
 | ↳ | Settings screen | Toggles for all four pillars (all backed by real logic), threshold-factor slider, wired to `GET/POST /api/settings` | ✅ Built, tested |
 | ↳ | History screen | Filter by decision + search by session ID over the real audit log | ✅ Built |
 | ↳ | Connection-lost screen | Fires on an actual failed request, with working retry | ✅ Built |
@@ -239,13 +244,26 @@ classification math is real, cited, and unit-tested against both
 clean and adversarial synthetic telemetry (20 tests for the three
 modules combined, plus 6 new end-to-end API tests in
 `backend/test_app_pillars.py` proving a spoofed signal in *any one* of
-the four pillars alone is enough to flip the fused decision). What's
-not built is the in-browser sensor pipeline that would turn a live
-camera/mic feed into an EAR series, a pose series, or an f0 contour —
-that's a real-landmark-detector integration (e.g. MediaPipe Face Mesh
-for EAR and pose, a pitch tracker like YIN or a WebAudio-based
-autocorrelation for f0), which is a substantial frontend lift in its
-own right and is listed as the top roadmap item in [§10](#10-known-limitations-and-roadmap), not hidden.
+the four pillars alone is enough to flip the fused decision) — and the
+in-browser sensor pipeline that turns a live camera/mic feed into an EAR
+series, a pose series, and an f0 contour is now built too:
+[`faceLandmarker.js`](frontend/src/lib/faceLandmarker.js) runs Google's
+real MediaPipe FaceLandmarker model (WASM, in-browser, nothing sent to
+the backend but the derived numbers), [`ear.js`](frontend/src/lib/ear.js)
+implements the exact Soukupová & Čech formula against its landmark
+output, [`pose.js`](frontend/src/lib/pose.js) decomposes its head-pose
+matrix into yaw/pitch degrees via the standard rotation-to-Euler-angle
+method, and [`pitchTracker.js`](frontend/src/lib/pitchTracker.js) runs
+normalized autocorrelation over the live mic signal for F0. What's
+**not** verified is any of this against a real camera or microphone —
+this sandbox has neither — so the EAR/jitter numeric thresholds (carried
+over unchanged from the synthetic-telemetry tuning) and, more
+importantly, `pose.js`'s yaw/pitch *sign convention* (which way is "look
+right" vs. "look left" relative to MediaPipe's matrix orientation) are
+unconfirmed. That's now the top roadmap item in
+[§10](#10-known-limitations-and-roadmap), not hidden — and if it turns
+out reversed on real hardware, the fix is a one-line sign flip in
+`pose.js`, not a redesign.
 
 ---
 
@@ -254,11 +272,19 @@ own right and is listed as the top roadmap item in [§10](#10-known-limitations-
 ```mermaid
 flowchart LR
     subgraph Browser["🎨 React frontend — :5173"]
-        Cam["🎥 getUserMedia camera"]
+        Cam["🎥 getUserMedia camera + mic"]
         RVF["⏱️ requestVideoFrameCallback\n(real arrival timestamps)"]
+        ML["👁️ MediaPipe FaceLandmarker\n(WASM, in-browser)"]
+        EAR["📐 ear.js → EAR series"]
+        POSE["🙋 pose.js → yaw/pitch series"]
+        PITCH["🎙️ pitchTracker.js\nWeb Audio autocorrelation → f0"]
         Ring["🌀 Three.js signal ring"]
         FM["💫 Framer Motion states"]
         Cam --> RVF
+        Cam --> ML
+        Cam --> PITCH
+        ML --> EAR
+        ML --> POSE
     end
 
     subgraph API["🔌 FastAPI backend — :8000"]
@@ -280,15 +306,19 @@ flowchart LR
     end
 
     RVF -- "HTTP JSON\narrival timestamps,\ndevice label" --> CI
+    EAR -- "ear_series" --> FL
+    PITCH -- "f0_contour" --> VA
+    POSE -- "pose_series" --> CR
     DE -- "action +\nreason codes" --> Ring
     DE -- "action +\nreason codes" --> FM
 ```
 
 The frontend never computes a decision itself — it collects real camera
-timing data and a real device label, and defers entirely to the same
-Python modules that [`demo.py`](demo.py) and the test suite already exercise. There is
-exactly one decision-making code path, used by the CLI demo, the test
-suite, and the UI alike.
+timing data, a real device label, and (as of this update) real
+face-landmark/pose/pitch telemetry extracted entirely client-side, and
+defers entirely to the same Python modules that [`demo.py`](demo.py) and
+the test suite already exercise. There is exactly one decision-making
+code path, used by the CLI demo, the test suite, and the UI alike.
 
 ### Decision flow, one session end to end
 
@@ -304,8 +334,9 @@ sequenceDiagram
     B->>B: generate nonce, bind_session(), issue_challenge()
     B-->>F: session_id, nonce, binding_tag, challenge
 
-    U->>F: ~60 real frame-arrival timestamps
-    F->>B: POST /api/session/signal (timestamps, device_label, ...)
+    F->>U: show challenge prompt ("Look right", etc.)
+    U->>F: ~60 real frame-arrival timestamps +<br/>EAR series + pose series (MediaPipe) +<br/>f0 contour (Web Audio)
+    F->>B: POST /api/session/signal (timestamps, device_label,<br/>ear_series, pose_series, f0_contour)
     B->>B: compute_jitter() + check_device_label()
     B->>D: PillarVerdict per enabled pillar
     D-->>B: Decision(action, reason_codes)
@@ -325,8 +356,10 @@ sequenceDiagram
 | 💅 | Styling | [Tailwind CSS](https://tailwindcss.com/) | Tokens ported directly from the Stitch design export |
 | 💫 | Motion | [Framer Motion](https://www.framer.com/motion/) | State-transition animation (ALLOW/ESCALATE/REJECT) |
 | 🌀 | 3D | [Three.js](https://threejs.org/) | The live signal ring on the session screen |
+| 👁️ | In-browser face landmarks | [MediaPipe FaceLandmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (`@mediapipe/tasks-vision`) | Real facial landmarks + head-pose matrix, entirely client-side (WASM); only the derived EAR/pose numbers leave the browser |
+| 🎙️ | In-browser pitch tracking | Web Audio API (`AnalyserNode` + normalized autocorrelation) | Dependency-free F0 extraction from the live mic signal |
 | 🔗 | Audit trail | [Hash-chained append-only log](backend/audit_log.py) (not a blockchain — [§9](#9-design-decisions-worth-knowing-before-youre-asked) explains why) | Tamper-evidence without consensus/GDPR-erasure conflicts |
-| ✅ | Testing | [`unittest`](https://docs.python.org/3/library/unittest.html) (Python), `vite build` (frontend) | 53 backend/core tests, CI-verified on every push |
+| ✅ | Testing | [`unittest`](https://docs.python.org/3/library/unittest.html) (Python), `vite build` (frontend) | 63 backend/core tests, CI-verified on every push |
 | ⚙️ | CI | [GitHub Actions](https://github.com/features/actions) ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) | Runs the full suite across Python 3.11–3.13 + frontend build |
 
 ---
@@ -346,7 +379,7 @@ psc10-capture-integrity/
 ├── make_backup_clip.py         # renders demo.py's output to a video clip
 ├── real_network_probe.py       # live-network jitter sanity check
 ├── requirements.txt
-├── test_*.py                    # unit tests for every module above (53 tests total)
+├── test_*.py                    # unit tests for every module above (53 of 63 total; the other 10 are backend/test_*.py)
 ├── MODEL_CARD.md                # fairness report + model card (PS-10 ask)
 ├── .github/workflows/tests.yml  # CI: full test suite + frontend build
 ├── backend/
@@ -364,6 +397,11 @@ psc10-capture-integrity/
     │   ├── deviceLabelCheck.js   # client-side UX hint (server still decides)
     │   ├── components/AppShell.jsx
     │   ├── three/SignalRing.jsx  # Three.js signal ring
+    │   ├── lib/
+    │   │   ├── faceLandmarker.js # MediaPipe FaceLandmarker wrapper (WASM, in-browser)
+    │   │   ├── ear.js            # Eye-Aspect-Ratio from face landmarks (Soukupová & Čech 2016)
+    │   │   ├── pose.js           # rotation-matrix → yaw/pitch degrees
+    │   │   └── pitchTracker.js   # Web Audio autocorrelation pitch tracker
     │   └── screens/
     │       ├── ConnectCamera.jsx
     │       ├── LiveSession.jsx   # the main input screen
@@ -385,6 +423,10 @@ psc10-capture-integrity/
 [`.github/workflows/tests.yml`](.github/workflows/tests.yml) ·
 [`frontend/src/screens/LiveSession.jsx`](frontend/src/screens/LiveSession.jsx) ·
 [`frontend/src/screens/Settings.jsx`](frontend/src/screens/Settings.jsx) ·
+[`frontend/src/lib/faceLandmarker.js`](frontend/src/lib/faceLandmarker.js) ·
+[`frontend/src/lib/ear.js`](frontend/src/lib/ear.js) ·
+[`frontend/src/lib/pose.js`](frontend/src/lib/pose.js) ·
+[`frontend/src/lib/pitchTracker.js`](frontend/src/lib/pitchTracker.js) ·
 [`frontend/tailwind.config.js`](frontend/tailwind.config.js) · [`LICENSE`](LICENSE)
 
 ---
@@ -418,14 +460,31 @@ npm run dev   # open http://localhost:5173
 
 ([`backend/requirements.txt`](backend/requirements.txt), [`frontend/package.json`](frontend/package.json))
 
-Open the app, grant camera access, and the live session screen will
-request real camera access, sample ~60 real frame-arrival timestamps from
-it via `requestVideoFrameCallback`, and send them to the backend, which
-runs the real `compute_jitter → classify → check_device_label → fuse`
-pipeline. **Select a virtual camera (OBS Virtual Camera, etc.) as the
-input device to watch the decision flip to REJECT live.** Try it three
-times in a row from the same device to see the repeated-offender
-escalation ([§9](#9-design-decisions-worth-knowing-before-youre-asked)) kick in as well.
+Open the app and grant camera **and microphone** access — the live
+session screen now feeds all four pillars from real sensor data, not
+just capture integrity:
+
+- samples ~60 real frame-arrival timestamps via `requestVideoFrameCallback`
+  (capture integrity);
+- runs [MediaPipe FaceLandmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)
+  in-browser (downloaded from Google's CDN on first load — needs internet
+  access once) to extract a real Eye-Aspect-Ratio series (face liveness)
+  and a real head-pose series while you follow the on-screen
+  "Look left/right/up/down" prompt (challenge-response);
+- runs a dependency-free Web Audio autocorrelation pitch tracker over the
+  live mic signal (voice authenticity);
+
+— then sends all of it to the backend in one request, which runs the
+real `compute_jitter → classify → check_device_label → fuse` pipeline
+across all four pillars. **Select a virtual camera (OBS Virtual Camera,
+etc.) as the input device to watch the decision flip to REJECT live.**
+Try it three times in a row from the same device to see the
+repeated-offender escalation
+([§9](#9-design-decisions-worth-knowing-before-youre-asked)) kick in as
+well. None of the face/pose/voice extraction above has been run against
+a real camera or microphone outside a real browser session — see
+[§10](#10-known-limitations-and-roadmap) for exactly what that leaves
+unverified.
 
 ### Backend via [Docker](https://www.docker.com/) (written, not build-verified)
 
@@ -459,13 +518,18 @@ consistent with how every other claim in this README is tiered.
 ## 8. Testing
 
 ```bash
-python -m unittest discover -v     # discovers and runs every test_*.py,
-                                    # root modules and backend/ alike
+python -m unittest discover -v              # 53 tests: every root-level test_*.py
+cd backend && python -m unittest discover -v  # 10 more: backend/test_app_pillars.py + backend/test_audit_log.py
 ```
 
-**53 tests total, all passing** — one command from the repo root is
-sufficient; `unittest discover` recurses into `backend/` on its own,
-confirmed by actually running it rather than assumed. Coverage includes the two real bugs this
+**63 tests total, all passing** — this is genuinely two commands, not
+one: `unittest discover`'s default recursion does **not** descend into
+`backend/` from the repo root (confirmed by actually running it, not
+assumed — an earlier version of this README claimed otherwise and was
+wrong), which is exactly why [`.github/workflows/tests.yml`](.github/workflows/tests.yml)
+runs it as two separate CI steps. `python -m pytest` from the repo root
+does collect all 63 in one command, if you have pytest installed.
+Coverage includes the two real bugs this
 project caught and fixed (see [§9](#9-design-decisions-worth-knowing-before-youre-asked)), the stalled-connection edge case, the
 per-session calibration behavior, the device-label fast path (including a
 test that documents its known weakness on purpose), the hash-chain
@@ -611,7 +675,8 @@ substitution, not a secret downgrade.
 | | Gap | Why it's not closed yet | What closing it looks like |
 |---|---|---|---|
 | 🥇 | Jitter separation is measured on **synthetic** arrival-time data only | No real camera/OBS hardware available in this build environment | Run a real webcam vs. real OBS virtual camera and confirm the gap holds — the single highest-priority remaining check |
-| 🚧 | [Face liveness](face_liveness.py), [voice authenticity](voice_authenticity.py), [challenge-response](challenge_response.py) have real, tested backend logic but **no live browser-side telemetry capture** | Turning a camera/mic feed into an EAR series, pose series, or f0 contour needs a real-time landmark/pose/pitch-tracking integration (e.g. MediaPipe Face Mesh, a YIN/autocorrelation pitch tracker) — a substantial frontend lift not yet attempted | Wire one of those into [`LiveSession.jsx`](frontend/src/screens/LiveSession.jsx) per pillar; the backend already accepts and correctly fuses this telemetry the moment it's sent (proven in [`backend/test_app_pillars.py`](backend/test_app_pillars.py)) |
+| 🚧 | Live browser-side telemetry for [face liveness](face_liveness.py), [voice authenticity](voice_authenticity.py), and [challenge-response](challenge_response.py) is now built ([`faceLandmarker.js`](frontend/src/lib/faceLandmarker.js), [`ear.js`](frontend/src/lib/ear.js), [`pose.js`](frontend/src/lib/pose.js), [`pitchTracker.js`](frontend/src/lib/pitchTracker.js)) but **never run against a real face or voice** | No camera or microphone available in this build environment | Run it against a real face/voice and confirm: (1) `pose.js`'s yaw/pitch **sign convention** matches a physical "look left/right/up/down" (documented candidate fix is a one-line sign flip, see its own code comment); (2) the carried-over EAR (0.21) and jitter (0.20%) thresholds still separate genuine from spoofed on real sensor noise, not just synthetic data |
+| 🌐 | `faceLandmarker.js` fetches MediaPipe's WASM runtime + `.task` model file (~a few MB) from Google's public CDN on first load | Browser-side ML models aren't bundled in the npm package; this is standard practice, not a shortcut, but it's a real external dependency | The demo machine needs internet access at least once before first use; for an offline/air-gapped venue, self-host the WASM + model assets in advance and point `faceLandmarker.js`'s `WASM_BASE`/`MODEL_URL` at them |
 | 🔐 | Session-binding proof channel | Needs a client-side mechanism (e.g. overlaying the nonce into the video feed) not yet designed | Design and implement the out-of-band proof, then wire `verify_binding` into the real flow |
 | 🧪 | Frontend has no automated tests | Time budget prioritized backend logic, which carries the actual detection claims | Add component/integration tests once the UI stabilizes |
 | 🏢 | Settings/pillar state is process-global, not per-tenant | Fine for a single-instance hackathon demo | Key `_SETTINGS` by tenant/policy before any multi-operator deployment |
