@@ -11,7 +11,7 @@ feed you control — and it tells you honestly when it isn't sure.
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/frontend-React%2018-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Tests](https://img.shields.io/badge/tests-66%2F66%20passing-brightgreen?logo=pytest&logoColor=white)](#8-testing)
+[![Tests](https://img.shields.io/badge/tests-71%2F71%20passing-brightgreen?logo=pytest&logoColor=white)](#8-testing)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Status](https://img.shields.io/badge/status-hackathon%20prototype-orange)](#10-known-limitations-and-roadmap)
 
@@ -24,12 +24,28 @@ feed you control — and it tells you honestly when it isn't sure.
 | 🎙️ | **[Voice authenticity](voice_authenticity.py)** | [Pitch-period jitter](https://www.fon.hum.uva.nl/praat/manual/PointProcess__Get_jitter__local____.html) | ✅ Real, live-wired via a [Web Audio pitch tracker](#10-known-limitations-and-roadmap) in the browser |
 | 🙋 | **[Challenge-response](challenge_response.py)** | Server-issued look-direction + pose compliance | ✅ Real, live-wired via [live head-pose tracking](#10-known-limitations-and-roadmap) in the browser |
 
-| | Design pillar | What it buys |
-|---|---|---|
-| 🔗 | **[Hash-chained audit log](backend/audit_log.py)** | Tamper-evident decision history, no blockchain ([see §9 for why](#9-design-decisions-worth-knowing-before-youre-asked)) |
-| 🔁 | **[Repeated-offender escalation](decision.py)** | Memory across attempts — defeats "just retry until it slips through" |
-| 📊 | **[Model card + fairness report](MODEL_CARD.md)** | As PS-10 explicitly requires |
-| ⏱️ | **[Measured latency, not assumed](backend/benchmark_latency.py)** | p50 4.5ms / p95 4.7ms pure pipeline ([§8](#8-testing)) |
+| | Design pillar | What it buys | Unique? |
+|---|---|---|---|
+| 🔗 | **[Hash-chained audit log](backend/audit_log.py)** | Tamper-evident decision history, no blockchain ([see §9 for why](#9-design-decisions-worth-knowing-before-youre-asked)) | — |
+| 🔁 | **[Repeated-offender escalation](decision.py)** | Memory across attempts — defeats "just retry until it slips through" | — |
+| 🛡️ | **[Multi-pillar corroboration guard](decision.py)** | A single suspicious pillar escalates to a human, never auto-rejects alone ([§9](#9-design-decisions-worth-knowing-before-youre-asked)) | ★ Closed, not just stated |
+| 🔬 | **[Real-data validation, not just citations](real_data_validation.py)** | Actually run against real human speech and real TTS via Praat — not only cited literature | ★ Unique |
+| 📊 | **[Model card + fairness report](MODEL_CARD.md)** | As PS-10 explicitly requires | — |
+| ⏱️ | **[Measured latency, not assumed](backend/benchmark_latency.py)** | p50 5.8ms / p95 6.3ms pure pipeline ([§8](#8-testing)) | — |
+
+**Why this stands out, in three points for a judge skimming fast:**
+1. **Nothing here is simulated as if it were real.** Every number in this
+   README either came from executing real code against real or synthetic
+   data labeled as such, or is cited to a named real source — see
+   [§9](#9-design-decisions-worth-knowing-before-youre-asked) for the
+   full discipline, including two real bugs this project caught and fixed.
+2. **It says "inconclusive" instead of guessing.** A stalled connection or
+   too-short a window routes to `inconclusive`, never a confident-sounding
+   false verdict — the system's own honesty principle, enforced in code.
+3. **No single signal can auto-reject a real user.** [§9](#9-design-decisions-worth-knowing-before-youre-asked)'s
+   corroboration guard means one suspicious pillar escalates to a human
+   reviewer; only two independent pillars agreeing — or a repeat offender
+   — reaches an automatic REJECT.
 
 ---
 
@@ -305,7 +321,7 @@ sequenceDiagram
 | 👁️ | In-browser face landmarks | [MediaPipe FaceLandmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (`@mediapipe/tasks-vision`) | Real facial landmarks + head-pose matrix, entirely client-side (WASM); only the derived EAR/pose numbers leave the browser |
 | 🎙️ | In-browser pitch tracking | Web Audio API (`AnalyserNode` + normalized autocorrelation) | Dependency-free F0 extraction from the live mic signal |
 | 🔗 | Audit trail | [Hash-chained append-only log](backend/audit_log.py) (not a blockchain — [§9](#9-design-decisions-worth-knowing-before-youre-asked) explains why) | Tamper-evidence without consensus/GDPR-erasure conflicts |
-| ✅ | Testing | [`unittest`](https://docs.python.org/3/library/unittest.html) (Python), `vite build` (frontend) | 66 backend/core tests, CI-verified on every push |
+| ✅ | Testing | [`unittest`](https://docs.python.org/3/library/unittest.html) (Python), `vite build` (frontend) | 71 backend/core tests, CI-verified on every push |
 | ⚙️ | CI | [GitHub Actions](https://github.com/features/actions) ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) | Runs the full suite across Python 3.11–3.13 + frontend build |
 
 ---
@@ -326,7 +342,8 @@ psc10-capture-integrity/
 ├── real_network_probe.py       # live-network jitter sanity check
 ├── real_data_validation.py     # voice_authenticity.py run against REAL speech, not synthetic (§9)
 ├── requirements.txt
-├── test_*.py                    # unit tests for every module above (55 of 66 total; the other 11 are backend/test_*.py)
+├── .env.example                 # the one optional env var this project reads (TELL_HMAC_SECRET)
+├── test_*.py                    # unit tests for every module above (55 of 71 total; the other 16 are backend/test_*.py)
 ├── MODEL_CARD.md                # fairness report + model card (PS-10 ask)
 ├── .github/workflows/tests.yml  # CI: full test suite + frontend build
 ├── backend/
@@ -336,6 +353,7 @@ psc10-capture-integrity/
 │   ├── Dockerfile                # written, not build-verified (see README §10)
 │   ├── requirements.txt
 │   ├── test_audit_log.py
+│   ├── test_server_secret.py     # TELL_HMAC_SECRET env-var loading/validation
 │   └── test_app_pillars.py       # end-to-end proof all 4 pillars drive the fused decision
 └── frontend/
     ├── src/
@@ -364,7 +382,7 @@ psc10-capture-integrity/
 [`decision.py`](decision.py) · [`device_check.py`](device_check.py) ·
 [`face_liveness.py`](face_liveness.py) · [`voice_authenticity.py`](voice_authenticity.py) ·
 [`challenge_response.py`](challenge_response.py) · [`session_binding.py`](session_binding.py) ·
-[`real_data_validation.py`](real_data_validation.py) ·
+[`real_data_validation.py`](real_data_validation.py) · [`.env.example`](.env.example) ·
 [`demo.py`](demo.py) · [`backend/app.py`](backend/app.py) ·
 [`backend/audit_log.py`](backend/audit_log.py) · [`backend/benchmark_latency.py`](backend/benchmark_latency.py) ·
 [`backend/Dockerfile`](backend/Dockerfile) · [`MODEL_CARD.md`](MODEL_CARD.md) ·
@@ -392,6 +410,17 @@ python demo.py --auto
 
 Requires [Python 3.11+](https://www.python.org/).
 
+`demo.py --auto` runs these four seeded scenarios straight through — same
+code path, zero hardcoded outcomes, quick reference for what each one
+demonstrates:
+
+| | Scenario | What it shows | Result |
+|---|---|---|---|
+| ✅ | BEST CASE — genuine camera, normal network | Ordinary real-camera timing noise | ALLOW |
+| 🚫 | WORST CASE — virtual-camera injection, corroborated | High-confidence jitter **plus** a second, corroborating spoofed-voice signal ([§9](#9-design-decisions-worth-knowing-before-youre-asked)) | REJECT |
+| ⚠️ | BORDERLINE CASE — mildly suspicious, not conclusive | Jitter below threshold but not clean enough to be certain | ESCALATE |
+| ❓ | EDGE CASE — stalled connection | Too few packets to say anything — the bug this project caught and fixed | ALLOW (`inconclusive`) |
+
 ### Full prototype (backend + UI)
 
 ```bash
@@ -407,6 +436,10 @@ npm run dev   # open http://localhost:5173
 ```
 
 ([`backend/requirements.txt`](backend/requirements.txt), [`frontend/package.json`](frontend/package.json))
+
+No environment variables are required — see [`.env.example`](.env.example)
+for the one optional one (`TELL_HMAC_SECRET`, for pinning the
+session-binding key across restarts; unset is fine for a normal demo run).
 
 Open the app and grant camera **and microphone** access — the live
 session screen now feeds all four pillars from real sensor data, not
@@ -467,16 +500,16 @@ consistent with how every other claim in this README is tiered.
 
 ```bash
 python -m unittest discover -v              # 55 tests: every root-level test_*.py
-cd backend && python -m unittest discover -v  # 11 more: backend/test_app_pillars.py + backend/test_audit_log.py
+cd backend && python -m unittest discover -v  # 16 more: backend/test_app_pillars.py + backend/test_audit_log.py + backend/test_server_secret.py
 ```
 
-**66 tests total, all passing** — this is genuinely two commands, not
+**71 tests total, all passing** — this is genuinely two commands, not
 one: `unittest discover`'s default recursion does **not** descend into
 `backend/` from the repo root (confirmed by actually running it, not
 assumed — an earlier version of this README claimed otherwise and was
 wrong), which is exactly why [`.github/workflows/tests.yml`](.github/workflows/tests.yml)
 runs it as two separate CI steps. `python -m pytest` from the repo root
-does collect all 66 in one command, if you have pytest installed.
+does collect all 71 in one command, if you have pytest installed.
 Coverage includes the two real bugs this
 project caught and fixed (see [§9](#9-design-decisions-worth-knowing-before-youre-asked)), the stalled-connection edge case, the
 per-session calibration behavior, the device-label fast path (including a
@@ -568,7 +601,12 @@ documented limitation, not a solved one.
 tested (`/api/session/{id}/verify_binding`), but nothing calls it from a
 live client yet, because the out-of-band channel that would let a
 legitimate client obtain a provable tag is unbuilt. Say this plainly if
-asked — it's a primitive that works, not a finished handshake.
+asked — it's a primitive that works, not a finished handshake. The HMAC
+secret itself can now be pinned across restarts via the optional
+`TELL_HMAC_SECRET` environment variable (see [`.env.example`](.env.example)) —
+a small, honest fix for "every restart invalidates every tag," not a
+secrets-management system this build doesn't actually have ([§17 Security](#17-security)
+still applies for key-rotation and secrets-manager integration).
 
 **A single-attempt check has no memory — [`escalate_on_repeated_offenses()`](decision.py)
 gives it one.** A jitter check only looks at the current attempt, so an
@@ -857,7 +895,7 @@ inline:
 | ⚙️ | Settings toggles don't seem to do anything | Settings are process-global and in-memory ([§17](#17-security)) | Confirm you're looking at the same backend process you toggled it on; a restart resets every toggle to its default |
 | 🎙️ | Voice authenticity never flags an obviously synthetic voice | Current threshold ships jitter only, and real-data testing found it can miss some real TTS output ([§9](#9-design-decisions-worth-knowing-before-youre-asked)) | Known, named limitation, not a bug to chase — see the shimmer-feature roadmap item in [§10](#10-known-limitations-and-roadmap) |
 | 🐙 | `git push` fails with a message about this environment blocking uploads | You're running a git command from an AI sandbox/agent shell, not your own terminal | Expected — these environments can read from GitHub but not push to it; run `git push` from your own machine's terminal |
-| 🧪 | `python -m unittest discover -v` reports fewer than 66 tests | It doesn't recurse into `backend/` from the repo root (see [§8](#8-testing)) | Run the backend's tests separately: `cd backend && python -m unittest discover -v`, or use `python -m pytest` from the root for all 66 in one command |
+| 🧪 | `python -m unittest discover -v` reports fewer than 71 tests | It doesn't recurse into `backend/` from the repo root (see [§8](#8-testing)) | Run the backend's tests separately: `cd backend && python -m unittest discover -v`, or use `python -m pytest` from the root for all 71 in one command |
 | 🐳 | `docker build -f backend/Dockerfile -t tell-backend .` behaves unexpectedly | The Dockerfile was written and reasoned through but never build-verified in this build environment (no Docker daemon available here, [§10](#10-known-limitations-and-roadmap)) | Open an issue on the [repository](https://github.com/Am-berneal/tell-ps10-deepfake-kyc) with the exact error — this is the one path this project could not self-check |
 
 ---
@@ -879,6 +917,7 @@ true record of what changed and when, cross-referenced with
 | 🖼️ | **v0.7 — Icons and expanded tables** | Icon columns added to the FAQ, Troubleshooting, Changelog, and Security tables below, plus [`MODEL_CARD.md`](MODEL_CARD.md)'s Model details and Ethical considerations tables; several tables across both files gained additional rows covering real-hardware pose-sign risk, settings being process-global, the shimmer gap, and the never-build-verified Dockerfile |
 | 📊 | **v0.8 — Diagrams and a real growth chart** | A decision-flow Mermaid diagram (this section) and a pillar-signal diagram ([`MODEL_CARD.md`](MODEL_CARD.md)), both checked against `decision.py`'s actual code and rendered through `mermaid-cli` before committing; [`PROMPTS.md`](PROMPTS.md) elaborated with a real README-growth chart measured from git history and an honest note that this build environment can't capture live UI screenshots |
 | 🛡️ | **v0.9 — Closed the single-pillar-reliance gap** | [`decision.py`](decision.py)'s `fuse()` now requires corroboration from a second independent pillar before an automatic REJECT — a single suspicious pillar, however confident, escalates to a human reviewer instead (see [§9](#9-design-decisions-worth-knowing-before-youre-asked)); 3 new tests added (66 total); [`demo.py`](demo.py)'s worst-case scenario updated to show the corroborated path; this directly closes one of the three gaps the FAQ's "can I use this in a real pipeline" answer named — the other two (real-hardware validation, fairness evaluation) remain, honestly, because they need real hardware and a real demographic dataset this build doesn't have |
+| ⚙️ | **v0.10 — Configurable secret, skimmable README** | [`backend/app.py`](backend/app.py)'s session-binding HMAC secret can now be pinned across restarts via the optional `TELL_HMAC_SECRET` env var ([`.env.example`](.env.example), 5 new tests, 71 total); the top of this README gained a "Unique?" marker column and a 3-point "why this stands out" callout, and [§6](#6-quickstart) gained a quick-reference table for `demo.py`'s four scenarios — ideas adapted, not copied, after reviewing another team's hackathon README structure |
 
 ---
 
@@ -892,7 +931,7 @@ stated plainly rather than implied otherwise:
 | 🔓 | Authentication/authorization | **None** exists on any API endpoint ([§7](#7-api-reference)). Anyone who can reach `:8000` can call `/api/settings` and change which pillars are enabled, or read the full audit log. Do not expose this backend to an untrusted network as-is |
 | 💾 | State and persistence | **Process-global, in-memory** (see [§10](#10-known-limitations-and-roadmap)) — restarting the backend clears all of it, and there is no persistence or encryption-at-rest to evaluate because there is no database |
 | 🧾 | Audit log integrity | [`backend/audit_log.py`](backend/audit_log.py)'s **hash chain** protects against *tampering with past entries*, not against someone with API access choosing not to log something, or reading the log's contents — it is a tamper-evidence mechanism, not a confidentiality one |
-| 🔑 | Secrets management | The one actual secret in this system is the **HMAC key** behind [`session_binding.py`](session_binding.py); it has no key-rotation or secrets-management story here, consistent with everything else in this README being scoped to a single-instance demo (see [§10](#10-known-limitations-and-roadmap)'s "process-global, not per-tenant" item) |
+| 🔑 | Secrets management | The one actual secret in this system is the **HMAC key** behind [`session_binding.py`](session_binding.py). It can now be pinned across restarts via the optional `TELL_HMAC_SECRET` environment variable (see [`.env.example`](.env.example) and `backend/app.py`'s `_load_server_secret()`), but still has no key-*rotation* or secrets-*manager* integration (Vault, AWS Secrets Manager, etc.) — stated plainly rather than implied solved, consistent with everything else in this README being scoped to a single-instance demo (see [§10](#10-known-limitations-and-roadmap)'s "process-global, not per-tenant" item) |
 | 🌐 | Transport security | No TLS is configured anywhere in this repo — `uvicorn` and `vite` both serve plain HTTP on `localhost` by design for local demo use; a real deployment needs a reverse proxy (e.g. nginx/Caddy) terminating HTTPS in front of both |
 | 📦 | Dependency supply chain | No `pip-audit`/`npm audit`/Dependabot configured in this repository ([§11 Development](#11-development)); dependency versions are pinned in [`backend/requirements.txt`](backend/requirements.txt)/[`frontend/package.json`](frontend/package.json) but not scanned for known CVEs as part of CI here |
 | 🎥 | Third-party CDN trust | The live session depends on fetching MediaPipe's WASM + model files from Google's CDN at runtime ([§10](#10-known-limitations-and-roadmap)) — a compromised CDN response is not pinned/verified by subresource integrity in this build |

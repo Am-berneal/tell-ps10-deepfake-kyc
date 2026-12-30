@@ -46,7 +46,35 @@ app.add_middleware(
 # hash-chain logic itself is storage-agnostic (see audit_log.py docstring).
 _SESSIONS: dict[str, dict] = {}
 _AUDIT = AuditLog()
-_SERVER_SECRET = os.urandom(32)
+
+
+def _load_server_secret() -> bytes:
+    """
+    The HMAC secret behind session_binding.py. Optionally set via the
+    TELL_HMAC_SECRET environment variable (a 64-char hex string = 32 random
+    bytes, e.g. `python -c "import os; print(os.urandom(32).hex())"`) so
+    the secret can survive a process restart, which a fresh os.urandom(32)
+    on every boot cannot -- still no key-rotation story beyond that (see
+    README §17 Security), but closes the "can't even pin one value across
+    restarts" half of the gap without inventing a secrets-management
+    system this build doesn't actually have.
+    """
+    hex_secret = os.environ.get("TELL_HMAC_SECRET")
+    if not hex_secret:
+        return os.urandom(32)
+    try:
+        secret = bytes.fromhex(hex_secret)
+    except ValueError as exc:
+        raise RuntimeError(
+            "TELL_HMAC_SECRET must be a hex-encoded string "
+            "(e.g. python -c \"import os; print(os.urandom(32).hex())\")"
+        ) from exc
+    if len(secret) < 32:
+        raise RuntimeError("TELL_HMAC_SECRET must decode to at least 32 bytes")
+    return secret
+
+
+_SERVER_SECRET = _load_server_secret()
 
 # Tracks consecutive non-ALLOW outcomes per device label, so a retrying
 # adversary is caught across attempts, not just within one. Keyed on the

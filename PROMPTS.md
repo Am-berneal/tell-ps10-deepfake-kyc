@@ -72,6 +72,31 @@ actually built, not a plan.
    → This entry. See "Honest note on screenshots" and the real growth
    chart below.
 
+## 2026-12-30 09:33–09:40 (Asia/Calcutta)
+
+10. "Can I use this in a real KYC pipeline as-is? ... try to make this
+    true for a pipeline — 1st in prototype and then in the README"
+    → [`decision.py`](decision.py)'s `fuse()` now requires corroboration
+    from a second independent pillar before an automatic REJECT — closing
+    the "single-pillar reliance" gap this project's own FAQ/MODEL_CARD had
+    named as unresolved. 3 new tests, [`demo.py`](demo.py) updated to show
+    the corroborated path, both affected Mermaid diagrams updated and
+    re-validated. The other two named gaps (real-hardware validation,
+    fairness evaluation) were left honestly unresolved — this build has no
+    real camera/mic or demographic dataset to close them with.
+11. [pasted another team's hackathon README (QuantumSight, PNB
+    Cybersecurity Hackathon 2026) and asked] "Any things we can catch and
+    add in here as per this hackathon prototype"
+    → Reviewed it for transferable *patterns*, not content: adapted a
+    "Unique?" marker column and a short "why this stands out" callout for
+    judges, a quick-reference table for `demo.py`'s four scenarios, and —
+    the one actual code change — made the session-binding HMAC secret
+    configurable via an optional `TELL_HMAC_SECRET` env var
+    ([`.env.example`](.env.example), 5 new tests, 71 total) so it can
+    survive a restart, inspired by that README's "Environment Variables"
+    section. Nothing from the other project's text, branding, or claims
+    was copied in.
+
 ---
 
 ## Honest note on screenshots
