@@ -78,13 +78,36 @@ class TestAppPillars(unittest.TestCase):
         data = resp.json()
         self.assertTrue(any("challenge_response_suspicious" in rc for rc in data["reason_codes"]))
 
-    def test_spoofed_voice_alone_drives_rejection(self):
+    def test_spoofed_voice_alone_escalates_not_auto_rejects(self):
+        # Single-pillar reliance guard (decision.fuse()): a single
+        # suspicious pillar, however high-confidence, now escalates to a
+        # human reviewer instead of auto-rejecting -- see the corroborated
+        # case right below for what DOES trigger an automatic reject.
         sid, _ = self.start()
         resp = self.client.post("/api/session/signal", json={
             "session_id": sid,
             "device_label": "HD Pro Webcam C920",
             "arrival_times_s": natural_arrivals(seed=4),
             "f0_contour": synthetic_synthesized_f0_contour(),
+        })
+        data = resp.json()
+        self.assertEqual(data["action"], "escalate")
+
+    def test_spoofed_voice_corroborated_by_face_liveness_auto_rejects(self):
+        # The corroborated case: once a second independent pillar
+        # (face_liveness, via a static/no-blink EAR series) also flags the
+        # same session, the two together clear the corroboration bar and
+        # the decision reaches REJECT automatically -- exactly the
+        # "multiple independent pillars" bar MODEL_CARD.md's Out-of-scope
+        # uses section calls for.
+        sid, challenge = self.start()
+        resp = self.client.post("/api/session/signal", json={
+            "session_id": sid,
+            "device_label": "HD Pro Webcam C920",
+            "arrival_times_s": natural_arrivals(seed=4),
+            "ear_series": synthetic_static_ear_series(),
+            "f0_contour": synthetic_synthesized_f0_contour(),
+            "pose_series": [(p.yaw_deg, p.pitch_deg) for p in synthetic_compliant_pose_series(challenge)],
         })
         data = resp.json()
         self.assertEqual(data["action"], "reject")

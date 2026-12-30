@@ -52,10 +52,37 @@ class FusionCoreLogicTest(unittest.TestCase):
         decision = fuse(verdicts)
         self.assertEqual(decision.action, Action.ESCALATE)
 
-    def test_high_confidence_suspicious_pillar_rejects(self) -> None:
+    def test_single_high_confidence_suspicious_pillar_escalates_not_rejects(self) -> None:
+        # Single-pillar reliance guard: however confident one pillar is, it
+        # cannot by itself trigger an automatic REJECT -- it needs
+        # corroboration from a second suspicious pillar (see below) or
+        # repeated offenses (escalate_on_repeated_offenses). A real
+        # deployment should not reject a real user on one signal alone.
         verdicts = {"capture_integrity": suspicious("capture_integrity", confidence=0.95)}
         decision = fuse(verdicts)
+        self.assertEqual(decision.action, Action.ESCALATE)
+
+    def test_two_corroborating_suspicious_pillars_reject(self) -> None:
+        # The other half of the same guard: once a second independent
+        # pillar agrees, REJECT is warranted -- corroboration, not a single
+        # confident opinion, is what justifies an automatic reject.
+        verdicts = {
+            "capture_integrity": suspicious("capture_integrity", confidence=0.95),
+            "voice_authenticity": suspicious("voice_authenticity", confidence=0.4),
+        }
+        decision = fuse(verdicts)
         self.assertEqual(decision.action, Action.REJECT)
+
+    def test_two_low_confidence_suspicious_pillars_without_any_high_confidence_escalate(self) -> None:
+        # Corroboration alone isn't enough either -- at least one of the
+        # agreeing pillars must actually be confident; two weak hunches
+        # agreeing with each other still escalates rather than rejects.
+        verdicts = {
+            "capture_integrity": suspicious("capture_integrity", confidence=0.3),
+            "voice_authenticity": suspicious("voice_authenticity", confidence=0.4),
+        }
+        decision = fuse(verdicts)
+        self.assertEqual(decision.action, Action.ESCALATE)
 
     def test_empty_verdicts_reports_all_pillars_missing_but_still_allows(self) -> None:
         # Edge case a reviewer would ask about: no pillars ran at all.

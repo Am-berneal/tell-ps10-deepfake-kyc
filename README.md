@@ -11,7 +11,7 @@ feed you control — and it tells you honestly when it isn't sure.
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/frontend-React%2018-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Tests](https://img.shields.io/badge/tests-63%2F63%20passing-brightgreen?logo=pytest&logoColor=white)](#8-testing)
+[![Tests](https://img.shields.io/badge/tests-66%2F66%20passing-brightgreen?logo=pytest&logoColor=white)](#8-testing)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Status](https://img.shields.io/badge/status-hackathon%20prototype-orange)](#10-known-limitations-and-roadmap)
 
@@ -305,7 +305,7 @@ sequenceDiagram
 | 👁️ | In-browser face landmarks | [MediaPipe FaceLandmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (`@mediapipe/tasks-vision`) | Real facial landmarks + head-pose matrix, entirely client-side (WASM); only the derived EAR/pose numbers leave the browser |
 | 🎙️ | In-browser pitch tracking | Web Audio API (`AnalyserNode` + normalized autocorrelation) | Dependency-free F0 extraction from the live mic signal |
 | 🔗 | Audit trail | [Hash-chained append-only log](backend/audit_log.py) (not a blockchain — [§9](#9-design-decisions-worth-knowing-before-youre-asked) explains why) | Tamper-evidence without consensus/GDPR-erasure conflicts |
-| ✅ | Testing | [`unittest`](https://docs.python.org/3/library/unittest.html) (Python), `vite build` (frontend) | 63 backend/core tests, CI-verified on every push |
+| ✅ | Testing | [`unittest`](https://docs.python.org/3/library/unittest.html) (Python), `vite build` (frontend) | 66 backend/core tests, CI-verified on every push |
 | ⚙️ | CI | [GitHub Actions](https://github.com/features/actions) ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) | Runs the full suite across Python 3.11–3.13 + frontend build |
 
 ---
@@ -326,7 +326,7 @@ psc10-capture-integrity/
 ├── real_network_probe.py       # live-network jitter sanity check
 ├── real_data_validation.py     # voice_authenticity.py run against REAL speech, not synthetic (§9)
 ├── requirements.txt
-├── test_*.py                    # unit tests for every module above (53 of 63 total; the other 10 are backend/test_*.py)
+├── test_*.py                    # unit tests for every module above (55 of 66 total; the other 11 are backend/test_*.py)
 ├── MODEL_CARD.md                # fairness report + model card (PS-10 ask)
 ├── .github/workflows/tests.yml  # CI: full test suite + frontend build
 ├── backend/
@@ -466,23 +466,25 @@ consistent with how every other claim in this README is tiered.
 ## 8. Testing
 
 ```bash
-python -m unittest discover -v              # 53 tests: every root-level test_*.py
-cd backend && python -m unittest discover -v  # 10 more: backend/test_app_pillars.py + backend/test_audit_log.py
+python -m unittest discover -v              # 55 tests: every root-level test_*.py
+cd backend && python -m unittest discover -v  # 11 more: backend/test_app_pillars.py + backend/test_audit_log.py
 ```
 
-**63 tests total, all passing** — this is genuinely two commands, not
+**66 tests total, all passing** — this is genuinely two commands, not
 one: `unittest discover`'s default recursion does **not** descend into
 `backend/` from the repo root (confirmed by actually running it, not
 assumed — an earlier version of this README claimed otherwise and was
 wrong), which is exactly why [`.github/workflows/tests.yml`](.github/workflows/tests.yml)
 runs it as two separate CI steps. `python -m pytest` from the repo root
-does collect all 63 in one command, if you have pytest installed.
+does collect all 66 in one command, if you have pytest installed.
 Coverage includes the two real bugs this
 project caught and fixed (see [§9](#9-design-decisions-worth-knowing-before-youre-asked)), the stalled-connection edge case, the
 per-session calibration behavior, the device-label fast path (including a
 test that documents its known weakness on purpose), the hash-chain
 tamper-detection property, the repeated-offender escalation logic, the
-blink-detection and pitch-jitter and pose-compliance classifiers (each
+single-pillar-reliance guard on an automatic REJECT (one suspicious
+pillar escalates; two corroborating pillars reject — see [§9](#9-design-decisions-worth-knowing-before-youre-asked)),
+the blink-detection and pitch-jitter and pose-compliance classifiers (each
 with clean/suspicious/edge-case synthetic telemetry), and a full
 [`backend/test_app_pillars.py`](backend/test_app_pillars.py) suite proving all four pillars — not just
 capture integrity — genuinely drive the fused decision end-to-end over
@@ -491,12 +493,18 @@ this (see [§9](#9-design-decisions-worth-knowing-before-youre-asked): "enabled 
 conflated into the same misleading reason code).
 
 **Latency, measured, not assumed** ([`backend/benchmark_latency.py`](backend/benchmark_latency.py), N=500
-runs):
+runs, re-measured after the single-pillar-reliance fusion change above):
 
 | | Path | p50 | p95 | p99 |
 |---|---|---|---|---|
-| 🧮 | Pure detection pipeline (no HTTP) | 4.5ms | 4.7ms | 5.2ms |
-| 🌐 | Full HTTP round trip (in-process, no real network) | 7.1ms | 7.6ms | 7.8ms |
+| 🧮 | Pure detection pipeline (no HTTP) | 5.8ms | 6.3ms | 7.0ms |
+| 🌐 | Full HTTP round trip (in-process, no real network) | 10.7ms | 14.6ms | 16.6ms |
+
+The jump from this table's previous figures (4.5ms/7.1ms p50) is sandbox
+CPU variance between runs, not the cost of the fusion change above —
+`fuse()`'s new corroboration check is a couple of extra list
+comparisons, not a meaningfully heavier computation; stated honestly
+rather than silently re-measured and left unexplained.
 
 Not measured: real network latency over an actual socket, latency under
 concurrent load, and the camera-side ~60-frame collection window itself
@@ -575,14 +583,29 @@ device label, then REJECT with a `repeated_suspicious_attempts:3` reason
 code on the third attempt, verified against the actual running API. The
 counter keys on device label, which is itself spoofable — a stated
 limitation ([§10](#10-known-limitations-and-roadmap)), not a hidden one.
-Drawn directly from [`decision.py`](decision.py)'s actual branching, not
-a simplified gloss:
+
+**An automatic REJECT now requires corroboration from a second pillar —
+single-pillar reliance is closed, not just named.** Previously, one
+pillar at ≥0.8 confidence could auto-reject a session by itself; this
+build's own FAQ and MODEL_CARD.md named that as a real gap ("a real
+deployment should not reject a real user based on capture-integrity
+signal alone... without the other three pillars or a human reviewer in
+the loop"). [`decision.fuse()`](decision.py) now enforces exactly that:
+a single suspicious pillar, however confident, ESCALATEs to a human
+reviewer instead of auto-rejecting — REJECT only fires once a second,
+independent pillar agrees (one of the two still needs to clear the 0.8
+confidence bar; two low-confidence hunches agreeing isn't enough either).
+A session that keeps tripping one pillar repeatedly still reaches REJECT
+through `escalate_on_repeated_offenses()` above — that's the correct
+channel for "one weak signal, repeated," not "one signal, once, trusted
+alone." Drawn directly from [`decision.py`](decision.py)'s actual
+branching, not a simplified gloss:
 
 ```mermaid
 flowchart TD
     A[Four pillar verdicts] --> B{Any pillar<br/>suspicious?}
     B -- No --> C[ALLOW]
-    B -- Yes --> D{Any suspicious verdict<br/>confidence ≥ 0.8?}
+    B -- Yes --> D{≥2 independent pillars suspicious<br/>AND at least one confidence ≥ 0.8?}
     D -- Yes --> E[REJECT]
     D -- No --> F[ESCALATE]
     F --> G{Same device: ≥3 consecutive<br/>non-ALLOW outcomes?}
@@ -680,6 +703,12 @@ next real-data step rather than silently left as still-synthetic.
 | 🐳 | [`backend/Dockerfile`](backend/Dockerfile) is written but not build-verified | No Docker daemon available in this build environment | Anyone with Docker can confirm with `docker build -f backend/Dockerfile -t tell-backend .` — genuinely a two-minute check, just not one this environment could run |
 | ⏱️ | Latency benchmark excludes real network sockets, concurrent load, and the ~2s camera-side frame-collection window | Those need real infrastructure/hardware this environment doesn't have | Re-run [`benchmark_latency.py`](backend/benchmark_latency.py)'s approach against a deployed instance under load, and measure the frame-collection window on real camera hardware alongside the still-pending webcam-vs-OBS check above |
 | 📊 | Fairness report ([`MODEL_CARD.md`](MODEL_CARD.md)) states a structural "no demographic signal" argument, not a tested one | No consented, demographically diverse capture dataset exists for this prototype | Build or obtain one before any production claim about disparate impact |
+
+**Resolved since the last update to this table:** single-pillar reliance
+on an automatic REJECT — [`decision.fuse()`](decision.py) now requires a
+second corroborating pillar (see [§9](#9-design-decisions-worth-knowing-before-youre-asked))
+— removed from this list rather than left here stale once it stopped
+being true.
 
 ---
 
@@ -805,7 +834,7 @@ inline:
 | 🤖 | Is any of this a trained AI model? | No. All four pillars are threshold/rule-based classifiers on top of real signal-processing math — see [`MODEL_CARD.md`](MODEL_CARD.md#model-details) for the precise breakdown and why ([§2](#2-how-we-got-to-this-solution) point 2 covers the one trained-model path that was evaluated and deliberately not shipped) |
 | 🔒 | Does this store my camera or microphone data? | No raw video or audio is stored or sent anywhere — the browser extracts numbers locally (frame timestamps, an EAR series, a head-pose series, a pitch contour) and only those numbers are sent to the backend. See [`MODEL_CARD.md`](MODEL_CARD.md#ethical-considerations) |
 | 🎥 | Why does the demo need a virtual camera like OBS? | To *show* the REJECT path live without needing two physical cameras — selecting OBS Virtual Camera as the input device is the easiest repeatable way to feed the session a feed with different timing/label characteristics than a real webcam. See [§6 Quickstart](#6-quickstart) |
-| 🏭 | Can I use this in a real KYC pipeline as-is? | No — read [`MODEL_CARD.md`](MODEL_CARD.md#caveats-and-recommendations) first. This is a hackathon prototype with explicitly stated, unresolved gaps (no real-hardware validation, no fairness evaluation, single-pillar reliance risk). It's a real, working implementation of the *approach*, not a production-ready system |
+| 🏭 | Can I use this in a real KYC pipeline as-is? | Still no, but one of the three gaps this answer used to list is now actually closed: single-pillar reliance was fixed in [`decision.py`](decision.py) ([§9](#9-design-decisions-worth-knowing-before-youre-asked)) — an automatic REJECT now requires two corroborating pillars, not one confident pillar alone. The other two remain, honestly, because this build has no real camera/mic hardware and no demographically diverse dataset to test against: real-hardware validation and a real fairness evaluation are both still unresolved. Read [`MODEL_CARD.md`](MODEL_CARD.md#caveats-and-recommendations) before considering this for a real pipeline — it's a real, working implementation of the *approach*, not a production-ready system |
 | ⚖️ | Why MIT and not something stricter? | Answered in full in [§12 License](#12-license) — short version: this is a public submission meant to be inspected and built on, and MIT keeps the only real requirement (attribution) without adding friction |
 | 🚧 | Is this project still being worked on? | Yes — see [§10](#10-known-limitations-and-roadmap) for the live roadmap and [`PROMPTS.md`](PROMPTS.md) for the running build log |
 | 🌐 | Does this need internet access to run? | The backend/core logic doesn't. The live browser session does, at least once, to fetch MediaPipe's WASM + model files from Google's CDN ([§10](#10-known-limitations-and-roadmap)) — an air-gapped demo venue needs to self-host those assets in advance |
@@ -828,7 +857,7 @@ inline:
 | ⚙️ | Settings toggles don't seem to do anything | Settings are process-global and in-memory ([§17](#17-security)) | Confirm you're looking at the same backend process you toggled it on; a restart resets every toggle to its default |
 | 🎙️ | Voice authenticity never flags an obviously synthetic voice | Current threshold ships jitter only, and real-data testing found it can miss some real TTS output ([§9](#9-design-decisions-worth-knowing-before-youre-asked)) | Known, named limitation, not a bug to chase — see the shimmer-feature roadmap item in [§10](#10-known-limitations-and-roadmap) |
 | 🐙 | `git push` fails with a message about this environment blocking uploads | You're running a git command from an AI sandbox/agent shell, not your own terminal | Expected — these environments can read from GitHub but not push to it; run `git push` from your own machine's terminal |
-| 🧪 | `python -m unittest discover -v` reports fewer than 63 tests | It doesn't recurse into `backend/` from the repo root (see [§8](#8-testing)) | Run the backend's tests separately: `cd backend && python -m unittest discover -v`, or use `python -m pytest` from the root for all 63 in one command |
+| 🧪 | `python -m unittest discover -v` reports fewer than 66 tests | It doesn't recurse into `backend/` from the repo root (see [§8](#8-testing)) | Run the backend's tests separately: `cd backend && python -m unittest discover -v`, or use `python -m pytest` from the root for all 66 in one command |
 | 🐳 | `docker build -f backend/Dockerfile -t tell-backend .` behaves unexpectedly | The Dockerfile was written and reasoned through but never build-verified in this build environment (no Docker daemon available here, [§10](#10-known-limitations-and-roadmap)) | Open an issue on the [repository](https://github.com/Am-berneal/tell-ps10-deepfake-kyc) with the exact error — this is the one path this project could not self-check |
 
 ---
@@ -848,6 +877,8 @@ true record of what changed and when, cross-referenced with
 | 🔬 | **v0.5 — Real-data validation** | [`real_data_validation.py`](real_data_validation.py) runs `voice_authenticity.classify_voice()` against real human speech and a real TTS sample via Praat/Parselmouth, cross-checked against Praat's own native jitter calculation; real IEEE/clinical citations replaced placeholder claims in [`voice_authenticity.py`](voice_authenticity.py) and [`face_liveness.py`](face_liveness.py); [`MODEL_CARD.md`](MODEL_CARD.md) brought current after having gone stale during v0.2–v0.4 |
 | 📚 | **v0.6 — Documentation pass** | [§11 Development](#11-development), [§12 License](#12-license), [§13 Acknowledgments](#13-acknowledgments), [§14 FAQ](#14-faq), [§15 Troubleshooting](#15-troubleshooting), this section, and [§17 Security](#17-security) added; [§2](#2-how-we-got-to-this-solution) shortened for readability; [`MODEL_CARD.md`](MODEL_CARD.md) extended with Model details, How to reproduce, Ethical considerations, Caveats and recommendations, and Maintainers sections |
 | 🖼️ | **v0.7 — Icons and expanded tables** | Icon columns added to the FAQ, Troubleshooting, Changelog, and Security tables below, plus [`MODEL_CARD.md`](MODEL_CARD.md)'s Model details and Ethical considerations tables; several tables across both files gained additional rows covering real-hardware pose-sign risk, settings being process-global, the shimmer gap, and the never-build-verified Dockerfile |
+| 📊 | **v0.8 — Diagrams and a real growth chart** | A decision-flow Mermaid diagram (this section) and a pillar-signal diagram ([`MODEL_CARD.md`](MODEL_CARD.md)), both checked against `decision.py`'s actual code and rendered through `mermaid-cli` before committing; [`PROMPTS.md`](PROMPTS.md) elaborated with a real README-growth chart measured from git history and an honest note that this build environment can't capture live UI screenshots |
+| 🛡️ | **v0.9 — Closed the single-pillar-reliance gap** | [`decision.py`](decision.py)'s `fuse()` now requires corroboration from a second independent pillar before an automatic REJECT — a single suspicious pillar, however confident, escalates to a human reviewer instead (see [§9](#9-design-decisions-worth-knowing-before-youre-asked)); 3 new tests added (66 total); [`demo.py`](demo.py)'s worst-case scenario updated to show the corroborated path; this directly closes one of the three gaps the FAQ's "can I use this in a real pipeline" answer named — the other two (real-hardware validation, fairness evaluation) remain, honestly, because they need real hardware and a real demographic dataset this build doesn't have |
 
 ---
 

@@ -3,6 +3,13 @@ PS-10 fusion layer: combine per-pillar verdicts into one allow/reject/escalate
 decision with reason codes. Pure function, no network, no UI, no camera --
 this is the "documented decision API" deliverable PS-10 asks for, and it is
 exactly as testable as any other plain function.
+
+An automatic REJECT requires corroboration from at least two independent
+pillars (see `fuse()`'s own comment for why) -- a single suspicious pillar,
+however confident, escalates to a human reviewer instead. This is a
+deliberate design choice to avoid single-pillar reliance in a real pipeline,
+not an oversight: see README's FAQ ("Can I use this in a real KYC pipeline
+as-is?") for the user-facing version of this same point.
 """
 
 from __future__ import annotations
@@ -54,7 +61,21 @@ def fuse(verdicts: dict[str, PillarVerdict]) -> Decision:
 
     high_confidence_suspicious = [v for v in suspicious if v.confidence >= 0.8]
 
-    if high_confidence_suspicious:
+    # Defense-in-depth, not single-pillar reliance: an automatic REJECT now
+    # requires corroboration from at least two independent pillars (one of
+    # them high-confidence), not one pillar's confidence alone. This closes
+    # a gap this project itself named as unresolved -- MODEL_CARD.md's
+    # "Out-of-scope uses" already said "a real deployment should not reject
+    # a real user based on capture-integrity signal alone... without the
+    # other three pillars or a human reviewer in the loop"; this is that
+    # principle enforced in code, not just stated in prose. A single
+    # suspicious pillar, however confident, now ESCALATES to a human
+    # reviewer instead of auto-rejecting -- it is never silently dropped to
+    # ALLOW, and a device that keeps tripping a single pillar still reaches
+    # REJECT via escalate_on_repeated_offenses() below, which is the
+    # correct channel for "one weak signal, repeated" rather than "one
+    # signal, once, trusted alone."
+    if high_confidence_suspicious and len(suspicious) >= 2:
         return Decision(action=Action.REJECT, reason_codes=reasons)
     if suspicious:
         return Decision(action=Action.ESCALATE, reason_codes=reasons)

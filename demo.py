@@ -20,8 +20,11 @@ from __future__ import annotations
 import random
 import sys
 
-from capture_integrity import DEFAULT_FPS, classify, compute_jitter, to_pillar_verdict
+from capture_integrity import DEFAULT_FPS, classify, compute_jitter
+from capture_integrity import to_pillar_verdict as capture_to_pillar_verdict
 from decision import fuse
+from voice_authenticity import classify_voice, synthetic_synthesized_f0_contour
+from voice_authenticity import to_pillar_verdict as voice_to_pillar_verdict
 
 AUTO = "--auto" in sys.argv
 
@@ -38,18 +41,37 @@ def arrivals(seed: int, noise_s: float, num_frames: int = DEFAULT_FPS * 5) -> li
     return [i * frame_interval + rng.uniform(-noise_s, noise_s) for i in range(num_frames)]
 
 
-def run_scenario(title: str, label: str, arrival_times: list[float]) -> None:
+def run_scenario(
+    title: str,
+    label: str,
+    arrival_times: list[float],
+    *,
+    corroborate_with_spoofed_voice: bool = False,
+) -> None:
     pause(label)
     print(f"\n=== {title} ===")
     jitter_units, n = compute_jitter(arrival_times)
     verdict = classify(jitter_units, sample_size=n)
-    pillar = to_pillar_verdict(verdict)
-    decision = fuse({"capture_integrity": pillar})
+    pillar = capture_to_pillar_verdict(verdict)
+    verdicts = {"capture_integrity": pillar}
 
     print(f"  packets sampled   : {n}")
     print(f"  measured jitter   : {verdict.jitter_ms:.3f} ms  (threshold {verdict.threshold_ms} ms)")
     print(f"  inconclusive      : {verdict.inconclusive}")
     print(f"  pillar verdict    : suspicious={pillar.suspicious}, confidence={pillar.confidence:.2f}")
+
+    if corroborate_with_spoofed_voice:
+        # decision.fuse() now requires corroboration from a second
+        # independent pillar before an automatic REJECT (the
+        # single-pillar-reliance guard) -- so the worst-case scenario adds
+        # one here, same as a real multi-pillar session would, rather than
+        # relying on capture_integrity's confidence alone.
+        voice_verdict = classify_voice(synthetic_synthesized_f0_contour())
+        voice_pillar = voice_to_pillar_verdict(voice_verdict)
+        verdicts["voice_authenticity"] = voice_pillar
+        print(f"  + voice pillar    : suspicious={voice_pillar.suspicious}, confidence={voice_pillar.confidence:.2f} (corroborating signal)")
+
+    decision = fuse(verdicts)
     print(f"  >>> DECISION: {decision.action.value.upper()}")
     print(f"  reason codes      : {decision.reason_codes}")
 
@@ -64,11 +86,16 @@ def main() -> None:
     )
 
     # WORST CASE: suspiciously clean, software-timer-like pacing (matches
-    # the "virtual camera" model, ~0.167ms jitter, >=0.8 confidence) -> REJECT.
+    # the "virtual camera" model, ~0.167ms jitter, >=0.8 confidence) PLUS a
+    # second, independently-suspicious pillar (spoofed voice) -> REJECT.
+    # One high-confidence pillar alone no longer auto-rejects (see
+    # decision.fuse()'s single-pillar-reliance guard) -- this scenario
+    # shows the corroborated path that actually reaches REJECT now.
     run_scenario(
-        "WORST CASE -- high-confidence virtual-camera injection",
+        "WORST CASE -- high-confidence virtual-camera injection, corroborated by a spoofed voice signal",
         "worst case",
         arrivals(seed=1, noise_s=0.0003),
+        corroborate_with_spoofed_voice=True,
     )
 
     # BORDERLINE CASE: jitter clearly below threshold but not as clean as

@@ -18,7 +18,7 @@ other three caught up, rather than left to silently go stale.)*
 | 🧮 | **Model type** | Four independent rule/threshold-based classifiers, fused by a hand-written decision layer — **not** a single trained model |
 | 🏗️ | **Pillars** | capture_integrity, face_liveness, voice_authenticity, challenge_response — see [README §3](README.md#3-what-ps-10-asks-for-and-what-this-build-actually-does) |
 | 🔢 | **Version covered by this card** | Matches the build described in [`README.md`](README.md) as of this card's last update (all four pillars implemented and fused; three live-wired to real browser telemetry; voice authenticity has one real-data validation run — see Evaluation table below) |
-| 🧪 | **Test suite** | 63 automated tests across two `unittest discover` invocations, plus [`real_data_validation.py`](real_data_validation.py) as a standalone, non-pytest real-data check — see [How to reproduce these results](#how-to-reproduce-these-results) |
+| 🧪 | **Test suite** | 66 automated tests across two `unittest discover` invocations, plus [`real_data_validation.py`](real_data_validation.py) as a standalone, non-pytest real-data check — see [How to reproduce these results](#how-to-reproduce-these-results) |
 | ⚖️ | **License** | [MIT](LICENSE) — see [README §12](README.md#12-license) |
 | 📦 | **Repository** | [`tell-ps10-deepfake-kyc`](https://github.com/Am-berneal/tell-ps10-deepfake-kyc) |
 | ✉️ | **Primary contact** | See [Maintainers](#maintainers) below |
@@ -42,10 +42,13 @@ hardware, not the classification logic).
 - **Sole basis for a reject decision in production.** This build's own
   fusion layer treats a single implemented pillar as insufficient grounds
   to silently approve a session (see `pillar_not_implemented` reason
-  codes) — the same caution applies in the other direction. A real
-  deployment should not reject a real user based on capture-integrity
-  signal alone without the other three pillars or a human reviewer in the
-  loop.
+  codes) — the same caution applies in the other direction, and as of
+  this update it's enforced in code, not just stated here:
+  [`decision.fuse()`](decision.py) now requires corroboration from a
+  second independent pillar before an automatic REJECT. A single
+  suspicious pillar, however confident, escalates to a human reviewer
+  instead of auto-rejecting — see [How to reproduce these results](#how-to-reproduce-these-results)
+  for the tests that lock this in.
 - **Any decision about a person's identity, demographic group, or
   creditworthiness.** This pillar makes no claim about who is in front of
   the camera — only about the camera feed's timing characteristics.
@@ -79,7 +82,8 @@ tight against ordinary internet jitter). Specifically:
 |---|---|---|---|
 | 📡 | ~10x jitter separation between synthetic natural- and virtual-camera patterns, across 5 seeds | Actually executed, see `test_capture_integrity.py` | Separation on a **real** webcam vs. **real** OBS virtual camera — not yet measured (see README §10) |
 | 🌐 | 0.678ms jitter on a real but unrelated network path | Actually executed, see `real_network_probe.py` | Jitter behavior on a network path actually carrying a live KYC video session |
-| ⚡ | Sub-10ms detection latency (p50 4.5ms pure pipeline / 7.1ms full HTTP) | Actually executed, see `backend/benchmark_latency.py` | Latency over a real network socket, or under concurrent load |
+| ⚡ | Sub-20ms detection latency (p50 5.8ms pure pipeline / 10.7ms full HTTP, re-measured after the fusion-logic change below) | Actually executed, see `backend/benchmark_latency.py` | Latency over a real network socket, or under concurrent load |
+| 🛡️ | An automatic REJECT requires ≥2 corroborating pillars, not one confident pillar alone | Actually executed: `test_decision.py`'s `test_single_high_confidence_suspicious_pillar_escalates_not_rejects` and `test_two_corroborating_suspicious_pillars_reject`, plus `backend/test_app_pillars.py`'s end-to-end HTTP equivalents | Whether this specific corroboration bar (≥2 pillars, ≥1 at confidence ≥0.8) is the right calibration for a real deployment — chosen as a reasonable, documented default, not independently tuned against real attack data |
 | 🎙️ | Voice-authenticity jitter technique separates real from fake speech | A real, peer-reviewed IEEE Access paper (Li et al. 2023, DOI 10.1109/ACCESS.2023.3301616) measured this on real datasets (ADD2022/2023) — cited in [`voice_authenticity.py`](voice_authenticity.py), not re-run here | Their finding that *shimmer* separates better than jitter alone, which this build doesn't implement yet |
 | 🔬 | Our jitter calculation tracks the real Praat "jitter (local)" algorithm on real audio | Actually executed: [`real_data_validation.py`](real_data_validation.py) runs `classify_voice()` against a real human speech recording and a real `espeak` TTS sample, cross-checked against Praat's native call (2.605%/2.074% and 0.938%/0.865% respectively) | Validation against the official ASVspoof 2019 database (DOI 10.7488/ds/2555) at full scale — identified as the right real benchmark, not run here (tens of GB, beyond this environment's limits) |
 | 👁️ | EAR ≈ 0.2 is a real, literature-corroborated blink threshold | Multiple independent peer-reviewed studies (not this project's own run) report ~0.2 as the working cutoff on real annotated datasets (Eyeblink8, ZJU, CEW, TalkingFace) — cited in [`face_liveness.py`](face_liveness.py) | This project running its own `classify_blinks()` against one of those real datasets itself — not done (no licensed, redistributable real blink video available to this build) |
@@ -134,6 +138,10 @@ bias" deserves this answer, not a fabricated metric.
 | 🐳 | Deployment | The provided Dockerfile was reasoned through but never build-verified (no Docker daemon available in this build environment) — see [README §15 Troubleshooting](README.md#15-troubleshooting) |
 | 📊 | Fairness | No demographic fairness evaluation exists for any pillar — see Fairness above, stated here again because it is the limitation most likely to be asked about directly |
 
+**Resolved since the last update to this table:** single-pillar reliance
+on an automatic REJECT, closed in `decision.fuse()` — see "Out-of-scope
+uses" above and [Decision transparency](#decision-transparency) below.
+
 ## Decision transparency
 
 Every non-ALLOW decision carries machine-readable reason codes (e.g.
@@ -152,7 +160,7 @@ reproduced here so this card stands on its own):
 flowchart TD
     A[Four pillar verdicts] --> B{Any pillar<br/>suspicious?}
     B -- No --> C[ALLOW]
-    B -- Yes --> D{Any suspicious verdict<br/>confidence ≥ 0.8?}
+    B -- Yes --> D{≥2 independent pillars suspicious<br/>AND at least one confidence ≥ 0.8?}
     D -- Yes --> E[REJECT]
     D -- No --> F[ESCALATE]
     F --> G{Same device: ≥3 consecutive<br/>non-ALLOW outcomes?}
@@ -160,6 +168,10 @@ flowchart TD
     G -- No --> F2[Stays ESCALATE]
     C --> H["Missing pillars still noted<br/>as reason codes (audit only) —<br/>never force ESCALATE/REJECT alone"]
 ```
+
+The `D` branch is the single-pillar-reliance guard: one suspicious
+pillar, however confident, is never enough for an automatic REJECT by
+itself — it needs a second, independent pillar to agree first.
 
 **Which signal feeds which pillar** — the four independent inputs that
 become the "pillar verdicts" box above:
@@ -192,7 +204,7 @@ Every number in the Evaluation table above comes from a command that can
 be re-run, not a one-off figure copied in by hand:
 
 ```bash
-python -m unittest discover -v && (cd backend && python -m unittest discover -v)  # 63 tests, incl. synthetic jitter/EAR/pose/challenge cases
+python -m unittest discover -v && (cd backend && python -m unittest discover -v)  # 66 tests, incl. synthetic jitter/EAR/pose/challenge cases
 python demo.py --auto                        # seeded 4-scenario CLI walkthrough
 python real_network_probe.py                 # the 0.678ms real-but-unrelated-network figure
 python backend/benchmark_latency.py          # the 4.5ms/7.1ms latency figures
@@ -231,6 +243,11 @@ order (full detail and sources in [README §10](README.md#10-known-limitations-a
 | 5 | 🏷️ | **Key the repeated-offender escalation on something sturdier than a device label** before relying on it against a motivated adversary |
 | 6 | 🐳 | **Build-verify the Dockerfile on a machine with a Docker daemon** before assuming it works as written — it was reasoned through but never actually built here |
 | 7 | 🔐 | **Put authentication and TLS in front of the API** before it ever reaches a network beyond `localhost` — see [README §17 Security](README.md#17-security) for the full list of what's currently unguarded |
+
+**Already done, not just recommended:** requiring multi-pillar
+corroboration before an automatic REJECT (see "Out-of-scope uses" and
+[Decision transparency](#decision-transparency) above) — listed here so
+this section doesn't imply it's still outstanding.
 
 ## Maintainers
 
