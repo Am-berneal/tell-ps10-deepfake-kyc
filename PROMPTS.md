@@ -131,6 +131,13 @@ actually built, not a plan.
     `backend/app.py`'s `verdicts` dict only ever stores one per pillar
     name) and was judged not worth changing production behavior over —
     named here for honesty, not silently dropped. 73 tests total.
+13. "now coming to making the ppt for the prototype what topics should be
+    considered and how many pages it should be made" / "update readme too"
+    → Proposed a 12–14 slide CSIC 2.0 pitch-deck structure, every slide
+    mapped to something real already in this repository rather than
+    content to invent fresh for the deck, then wrote it into
+    [README §18](README.md#18-presentation-outline) so it isn't lost to
+    the chat alone.
 
 ---
 

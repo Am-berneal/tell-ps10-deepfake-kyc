@@ -68,6 +68,7 @@ feed you control — and it tells you honestly when it isn't sure.
 15. [Troubleshooting](#15-troubleshooting)
 16. [Changelog](#16-changelog)
 17. [Security](#17-security)
+18. [Presentation outline](#18-presentation-outline)
 
 ---
 
@@ -919,6 +920,7 @@ true record of what changed and when, cross-referenced with
 | 🛡️ | **v0.9 — Closed the single-pillar-reliance gap** | [`decision.py`](decision.py)'s `fuse()` now requires corroboration from a second independent pillar before an automatic REJECT — a single suspicious pillar, however confident, escalates to a human reviewer instead (see [§9](#9-design-decisions-worth-knowing-before-youre-asked)); 3 new tests added (66 total); [`demo.py`](demo.py)'s worst-case scenario updated to show the corroborated path; this directly closes one of the three gaps the FAQ's "can I use this in a real pipeline" answer named — the other two (real-hardware validation, fairness evaluation) remain, honestly, because they need real hardware and a real demographic dataset this build doesn't have |
 | ⚙️ | **v0.10 — Configurable secret, skimmable README** | [`backend/app.py`](backend/app.py)'s session-binding HMAC secret can now be pinned across restarts via the optional `TELL_HMAC_SECRET` env var ([`.env.example`](.env.example), 5 new tests, 71 total); the top of this README gained a "Unique?" marker column and a 3-point "why this stands out" callout, and [§6](#6-quickstart) gained a quick-reference table for `demo.py`'s four scenarios — ideas adapted, not copied, after reviewing another team's hackathon README structure |
 | 🐛 | **v0.11 — Two real bugs found and fixed** | A deliberate bug hunt across the whole prototype (not just the usual "add a feature" pass) found two genuine, fixable defects, confirmed by actually reproducing each one rather than by inspection alone: (1) [`backend/app.py`](backend/app.py)'s repeated-offender counter keyed every session with no `device_label` (a normal pre-permission browser state, not evasion) to one shared `"unknown"` bucket — three unrelated strangers' sessions could contaminate each other's counts, and the third one could get auto-REJECTed for two other people's suspicious attempts; now falls back to a per-session key instead, so unrelated sessions never share state, while the same device label retried repeatedly still correctly escalates to REJECT on the third attempt (2 new tests); (2) [`LiveSession.jsx`](frontend/src/screens/LiveSession.jsx)'s jitter collector had no timeout — unlike its two sibling telemetry collectors, which both bail out after a fixed window, it waited purely for a 60-frame count that a stalled or dropped camera feed might never deliver, hanging the entire session forever with no error shown; now capped at twice the face/voice collection window. 73 tests total |
+| 🎤 | **v0.12 — Presentation outline** | [§18](#18-presentation-outline) added: a 12–14 slide CSIC 2.0 pitch-deck structure, with every slide mapped to a real section/file already in this repository rather than content to invent fresh for the deck |
 
 ---
 
@@ -942,3 +944,34 @@ repository rather than a maintained service with users, please open an
 issue on the [repository](https://github.com/Am-berneal/tell-ps10-deepfake-kyc)
 describing the issue — there is no dedicated security contact or
 disclosure process beyond that at this stage.
+
+---
+
+## 18. Presentation outline
+
+A suggested CSIC 2.0 pitch-deck structure for this submission — **12–14
+slides**, roughly one slide per 30–40 seconds for a 5–7 minute slot. Every
+slide below points at something real in this repository rather than
+content to be invented fresh for the deck:
+
+| | # | Slide | Pull content from |
+|---|---|---|---|
+| 🏷️ | 1 | Title — "Tell", PS-10, team | — |
+| ❗ | 2 | The problem — why deepfake Video-KYC fraud matters | [§1](#1-hackathon-and-problem-statement) |
+| 🕳️ | 3 | Why single-signal liveness checks fall short | [§3](#3-what-ps-10-asks-for-and-what-this-build-actually-does) |
+| 🧩 | 4 | Our approach: four-pillar fusion (architecture diagram) | [§4 Architecture](#4-architecture) |
+| 🔍 | 5 | How each pillar actually works | [§3](#3-what-ps-10-asks-for-and-what-this-build-actually-does), [§9](#9-design-decisions-worth-knowing-before-youre-asked) |
+| ⚖️ | 6 | Fusion & decision logic — ALLOW / ESCALATE / REJECT, the corroboration rule | [§9](#9-design-decisions-worth-knowing-before-youre-asked) and its decision-flow diagram |
+| 🧾 | 7 | What's real vs. honestly unverified | [§10](#10-known-limitations-and-roadmap), [MODEL_CARD.md](MODEL_CARD.md) |
+| 🎬 | 8 | Live demo — walk through the four scenarios | [`demo.py`](demo.py), [§6 Quickstart](#6-quickstart)'s scenarios table |
+| 🏗️ | 9 | Tech stack & architecture | [§4](#4-architecture), [§5](#5-project-structure) |
+| ✅ | 10 | Quality & rigor — real test count, verification discipline | [§8 Testing](#8-testing) |
+| 🗺️ | 11 | Roadmap — what's next | [§10](#10-known-limitations-and-roadmap) |
+| ⭐ | 12 | Why Tell stands out | Top-of-README "Unique?" table and differentiators callout |
+| 👥 | 13 | Team | — |
+| 🙏 | 14 | Thank you / Q&A | — |
+
+For a shorter (≈5 minute) slot, merge slide 9 into 4 and slide 11 into 7
+to land at 11–12 slides without dropping the honesty-focused ones (7 and
+10/11) — those two are a genuine differentiator for judges used to decks
+that only oversell.
