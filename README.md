@@ -48,6 +48,10 @@ feed you control — and it tells you honestly when it isn't sure.
 11. [Development](#11-development)
 12. [License](#12-license)
 13. [Acknowledgments](#13-acknowledgments)
+14. [FAQ](#14-faq)
+15. [Troubleshooting](#15-troubleshooting)
+16. [Changelog](#16-changelog)
+17. [Security](#17-security)
 
 ---
 
@@ -774,3 +778,133 @@ inline:
 - **Prior art reviewed honestly**, not just cited for decoration: [arXiv:2512.10653](https://arxiv.org/abs/2512.10653), the [W3C WebAuthn camera-attestation issue](https://github.com/w3c/webauthn/issues/1580), [AWS Rekognition Face Liveness](https://docs.aws.amazon.com/rekognition/latest/dg/face-liveness-requirements.html), and [GBG Identity Score](https://www.gbgplc.com/en/products/id-verification/gbg-score/) — see [§2](#2-how-we-got-to-this-solution) for what each contributed to this project's own design decisions.
 - **UI starting point**: the frontend layout and Tailwind tokens were ported from a Stitch design export, then wired to the real backend described throughout this README.
 - **Cyber Security Innovation Challenge 2.0** (MeitY / ISEA / C-DAC / DSCI) — for PS-10, the problem statement this entire project answers ([§1](#1-hackathon-and-problem-statement)).
+
+---
+
+## 14. FAQ
+
+**Is any of this a trained AI model?** No. All four pillars are
+threshold/rule-based classifiers on top of real signal-processing math —
+see [`MODEL_CARD.md`](MODEL_CARD.md#model-details) for the precise
+breakdown and why ([§2](#2-how-we-got-to-this-solution) point 2 covers
+the one trained-model path that was evaluated and deliberately not shipped).
+
+**Does this store my camera or microphone data?** No raw video or audio
+is stored or sent anywhere — the browser extracts numbers locally
+(frame timestamps, an EAR series, a head-pose series, a pitch contour)
+and only those numbers are sent to the backend. See
+[`MODEL_CARD.md`](MODEL_CARD.md#ethical-considerations).
+
+**Why does the demo need a virtual camera like OBS?** To *show* the
+REJECT path live without needing two physical cameras — selecting OBS
+Virtual Camera as the input device is the easiest repeatable way to feed
+the session a feed with different timing/label characteristics than a
+real webcam. See [§6 Quickstart](#6-quickstart).
+
+**Can I use this in a real KYC pipeline as-is?** No — read
+[`MODEL_CARD.md`](MODEL_CARD.md#caveats-and-recommendations) first. This
+is a hackathon prototype with explicitly stated, unresolved gaps (no
+real-hardware validation, no fairness evaluation, single-pillar reliance
+risk). It's a real, working implementation of the *approach*, not a
+production-ready system.
+
+**Why MIT and not something stricter?** Answered in full in
+[§12 License](#12-license) — short version: this is a public submission
+meant to be inspected and built on, and MIT keeps the only real
+requirement (attribution) without adding friction.
+
+**Is this project still being worked on?** Yes — see
+[§10](#10-known-limitations-and-roadmap) for the live roadmap and
+[`PROMPTS.md`](PROMPTS.md) for the running build log.
+
+---
+
+## 15. Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Browser never asks for camera/mic permission, or the live session screen stays stuck on "Checking capture integrity…" | Permission denied, or no camera/mic device present | Check the browser's site permissions for `localhost:5173`; [`ConnectCamera.jsx`](frontend/src/screens/ConnectCamera.jsx) falls back to video-only if mic access fails, so audio alone won't block the session |
+| "Face liveness + challenge: no face detected this session" never clears | [MediaPipe's model files](frontend/src/lib/faceLandmarker.js) couldn't load from Google's CDN | Needs internet access on first load (see [§10](#10-known-limitations-and-roadmap)) — check the browser console for a blocked/failed fetch to `storage.googleapis.com` or `cdn.jsdelivr.net` |
+| `uvicorn app:app --reload --port 8000` fails immediately | Run from the wrong directory, or dependencies not installed | Must be run from inside `backend/` after `pip install -r backend/requirements.txt` — see [§6](#6-quickstart) |
+| Frontend shows a blank page / network errors in the console | Backend isn't running, or is on a different port | Confirm `backend/app.py` is up on `:8000` before `npm run dev`; the frontend has no built-in retry for a backend that was never started (only for one that drops mid-session, via [`ConnectionLost.jsx`](frontend/src/screens/ConnectionLost.jsx)) |
+| Decision always comes back ESCALATE/REJECT even on a normal webcam | Repeated-offender escalation from earlier test attempts on the same device label | Expected behavior, not a bug — see [`decision.escalate_on_repeated_offenses()`](decision.py) and [§9](#9-design-decisions-worth-knowing-before-youre-asked); restart the backend process to clear in-memory session history |
+| `git push` fails with a message about this environment blocking uploads | You're running a git command from an AI sandbox/agent shell, not your own terminal | Expected — these environments can read from GitHub but not push to it; run `git push` from your own machine's terminal |
+| `python -m unittest discover -v` reports fewer than 63 tests | It doesn't recurse into `backend/` from the repo root (see [§8](#8-testing)) | Run the backend's tests separately: `cd backend && python -m unittest discover -v`, or use `python -m pytest` from the root for all 63 in one command |
+
+---
+
+## 16. Changelog
+
+Informal, hackathon-pace changelog — not SemVer-tagged releases, but a
+true record of what changed and when, cross-referenced with
+[`PROMPTS.md`](PROMPTS.md)'s prompt log rather than invented after the fact:
+
+- **v0.1 — Capture integrity only.** The first working, tested pillar:
+  real RTP jitter via [aiortc](https://github.com/aiortc/aiortc), the
+  [device-label fast path](device_check.py), and the fusion/decision
+  layer with a single implemented pillar and three honest
+  `pillar_not_implemented` stubs.
+- **v0.2 — Three more real pillars.** [`face_liveness.py`](face_liveness.py),
+  [`voice_authenticity.py`](voice_authenticity.py), and
+  [`challenge_response.py`](challenge_response.py) implemented for real
+  against the same fusion contract — backend-complete, but with no live
+  browser telemetry yet (stated as the top limitation at the time).
+- **v0.3 — Hero banner, full hyperlinking, MIT license.** Design pass:
+  [`assets/hero.svg`](assets/hero.svg), Mermaid architecture/sequence
+  diagrams, every file/claim in the README linked to a real source, and
+  a genuine [`LICENSE`](LICENSE) added to back the badge that had been
+  claiming one.
+- **v0.4 — Real live browser capture.** [MediaPipe FaceLandmarker](frontend/src/lib/faceLandmarker.js),
+  [EAR extraction](frontend/src/lib/ear.js), [head-pose extraction](frontend/src/lib/pose.js),
+  and a [Web Audio pitch tracker](frontend/src/lib/pitchTracker.js) wired
+  into [`LiveSession.jsx`](frontend/src/screens/LiveSession.jsx) — closing
+  the "backend real, no live telemetry" gap for three of four pillars.
+  Also fixed a stale test-count claim found while verifying this (53 →
+  the actual 63, across two `unittest discover` invocations, not one).
+- **v0.5 — Real-data validation.** [`real_data_validation.py`](real_data_validation.py)
+  runs `voice_authenticity.classify_voice()` against real human speech
+  and a real TTS sample via Praat/Parselmouth, cross-checked against
+  Praat's own native jitter calculation; real IEEE/clinical citations
+  replaced placeholder claims in [`voice_authenticity.py`](voice_authenticity.py)
+  and [`face_liveness.py`](face_liveness.py); [`MODEL_CARD.md`](MODEL_CARD.md)
+  brought current after having gone stale during v0.2–v0.4.
+- **v0.6 — Documentation pass.** This section, plus
+  [§11 Development](#11-development), [§12 License](#12-license),
+  [§13 Acknowledgments](#13-acknowledgments), [§14 FAQ](#14-faq),
+  [§15 Troubleshooting](#15-troubleshooting), and §17 Security added;
+  [§2](#2-how-we-got-to-this-solution) shortened for readability; and
+  [`MODEL_CARD.md`](MODEL_CARD.md) extended with Model details, How to
+  reproduce, Ethical considerations, Caveats and recommendations, and
+  Maintainers sections.
+
+---
+
+## 17. Security
+
+This is a hackathon prototype, not a hardened production service —
+stated plainly rather than implied otherwise:
+
+- **No authentication or authorization** exists on any API endpoint
+  ([§7](#7-api-reference)). Anyone who can reach `:8000` can call
+  `/api/settings` and change which pillars are enabled, or read the full
+  audit log. Do not expose this backend to an untrusted network as-is.
+- **Settings and session state are process-global, in-memory** (see
+  [§10](#10-known-limitations-and-roadmap)) — restarting the backend
+  clears all of it, and there is no persistence or encryption-at-rest to
+  evaluate because there is no database.
+- **The hash-chained audit log** ([`backend/audit_log.py`](backend/audit_log.py))
+  protects against *tampering with past entries*, not against someone
+  with API access choosing not to log something, or reading the log's
+  contents — it is a tamper-evidence mechanism, not a confidentiality one.
+- **The one actual secret in this system** is the HMAC key behind
+  [`session_binding.py`](session_binding.py); it has no key-rotation or
+  secrets-management story here, consistent with everything else in this
+  README being scoped to a single-instance demo (see
+  [§10](#10-known-limitations-and-roadmap)'s "process-global, not
+  per-tenant" item).
+
+**Reporting a real vulnerability:** since this is a hackathon submission
+repository rather than a maintained service with users, please open an
+issue on the [repository](https://github.com/Am-berneal/tell-ps10-deepfake-kyc)
+describing the issue — there is no dedicated security contact or
+disclosure process beyond that at this stage.

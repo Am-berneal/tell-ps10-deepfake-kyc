@@ -10,6 +10,17 @@ actually tested. *(This card originally covered capture integrity alone,
 from when it was the only implemented pillar; updated here once the
 other three caught up, rather than left to silently go stale.)*
 
+## Model details
+
+| | |
+|---|---|
+| **Project** | Tell — PS-10, Cyber Security Innovation Challenge 2.0 (MeitY / ISEA / C-DAC / DSCI) |
+| **Model type** | Four independent rule/threshold-based classifiers, fused by a hand-written decision layer — **not** a single trained model |
+| **Version covered by this card** | Matches the build described in [`README.md`](README.md) as of this card's last update (all four pillars implemented and fused; three live-wired to real browser telemetry; voice authenticity has one real-data validation run — see Evaluation table below) |
+| **License** | [MIT](LICENSE) — see [README §12](README.md#12-license) |
+| **Repository** | [`tell-ps10-deepfake-kyc`](https://github.com/Am-berneal/tell-ps10-deepfake-kyc) |
+| **Primary contact** | See [Maintainers](#maintainers) below |
+
 ## Intended use
 
 Flag a video-KYC capture session as `clean`, `suspicious`, or
@@ -135,3 +146,80 @@ Every non-ALLOW decision carries machine-readable reason codes (e.g.
 PS-10's audit requirement. The full, append-only, tamper-evident log of
 every decision this pillar has made is available via `/api/audit/log` and
 `/api/audit/verify` (see `backend/audit_log.py`).
+
+## How to reproduce these results
+
+Every number in the Evaluation table above comes from a command that can
+be re-run, not a one-off figure copied in by hand:
+
+```bash
+python -m unittest discover -v && (cd backend && python -m unittest discover -v)  # 63 tests, incl. synthetic jitter/EAR/pose/challenge cases
+python demo.py --auto                        # seeded 4-scenario CLI walkthrough
+python real_network_probe.py                 # the 0.678ms real-but-unrelated-network figure
+python backend/benchmark_latency.py          # the 4.5ms/7.1ms latency figures
+pip install praat-parselmouth                # extra, optional (not in requirements.txt)
+python real_data_validation.py               # the real human-speech vs. real-TTS jitter figures
+```
+
+Anyone re-running `real_data_validation.py` should expect numbers close
+to, but not bit-identical to, the ones recorded in this card and in
+[`voice_authenticity.py`](voice_authenticity.py)'s docstring — `espeak`'s
+output and Praat's own pitch-tracking settings aren't bitwise
+deterministic across machines/versions, so small drift is expected and
+is not itself a sign anything broke.
+
+## Ethical considerations
+
+- **This is an open-source anti-spoofing tool.** Its thresholds, its
+  exact classification logic, and now a real-data validation run are all
+  public in this repository — the same openness PS-10 and the judging
+  process reward also means anyone, including a would-be spoofer, can
+  read exactly what this build looks for (the jitter cutoff, the EAR
+  cutoff, the challenge compliance angle). This is a known, structural
+  tension in open-sourcing a detection system, not something this
+  project can resolve unilaterally — the honest mitigation is
+  requiring multiple independent pillars plus a human reviewer, not
+  secrecy in a single threshold.
+- **No biometric data is persisted.** Camera and microphone frames are
+  processed transiently in the browser (MediaPipe landmarks, Web Audio
+  pitch) and only derived numbers (EAR series, pose series, f0 contour,
+  frame timestamps) ever reach the backend — see
+  [`LiveSession.jsx`](frontend/src/screens/LiveSession.jsx). No raw
+  video or audio is stored, logged, or included in the audit trail.
+- **A reject decision should never be the end of the line for a real
+  user.** See "Out-of-scope uses" above — this is designed as one input
+  to a human-reviewable process, not an automated final denial, and
+  `decision.py`'s own reason codes exist specifically so a human
+  reviewer can see *why*, not just *that*.
+
+## Caveats and recommendations
+
+For anyone considering this build beyond a hackathon demo, in priority
+order (full detail and sources in [README §10](README.md#10-known-limitations-and-roadmap)):
+
+1. **Run the real webcam-vs-OBS hardware check before trusting
+   capture-integrity's separation claim** — it is currently synthetic-only.
+2. **Run the live browser telemetry against a real face and voice** at
+   least once — the pose sign convention specifically needs a real-camera
+   check, not just a code review (see `pose.js`'s own calibration note).
+3. **Add a shimmer feature to voice authenticity** before relying on it
+   alone — real IEEE research (cited above) found it the stronger signal,
+   and this project's own real-data run found jitter alone insufficient
+   to flag one real TTS sample.
+4. **Do not treat any single pillar, or this build as a whole, as a
+   substitute for a demographically diverse fairness evaluation** — none
+   has been performed (see Fairness above), and that is a precondition
+   for any production claim, not an afterthought.
+5. **Key the repeated-offender escalation on something sturdier than a
+   device label** before relying on it against a motivated adversary.
+
+## Maintainers
+
+Built as a submission for PS-10, Cyber Security Innovation Challenge 2.0
+(MeitY / ISEA / C-DAC / DSCI) — see
+[`PROMPTS.md`](PROMPTS.md) for the prompt log and
+[README §2](README.md#2-how-we-got-to-this-solution) for the full
+build/decision trail. Issues and questions: open an issue on the
+[repository](https://github.com/Am-berneal/tell-ps10-deepfake-kyc), or
+see [README §13 Acknowledgments](README.md#13-acknowledgments) for the
+prior-art and third-party sources this build depends on.
